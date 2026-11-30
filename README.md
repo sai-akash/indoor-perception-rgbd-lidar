@@ -47,13 +47,13 @@ Bathtub | Chair | Couch | Shelf | Table | WC (Toilet)
   <tr>
     <td align="center">
       <b>Bathroom</b><br>
-      <img src="outputs/challenge1/bathroom_detected.png" width="400px"><br>
-      <i>1 detection (WC)</i>
+      <img src="results/challenge1/bathroom_detections.png" width="400px"><br>
+      <i>1 object (WC)</i>
     </td>
     <td align="center">
       <b>Office</b><br>
-      <img src="outputs/challenge1/office_detected.png" width="400px"><br>
-      <i>12 detections (11 chairs, 1 table, 1 couch)</i>
+      <img src="results/challenge1/office_detections.png" width="400px"><br>
+      <i>24 objects (22 chairs, 2 couches)</i>
     </td>
   </tr>
 </table>
@@ -71,24 +71,22 @@ Bathtub | Chair | Couch | Shelf | Table | WC (Toilet)
 ## ✨ Features
 
 ### 🔍 Computer Vision
-- **YOLOv8** object detection with custom class mapping
-- **Multi-stage NMS** for clean, non-overlapping detections
-- **Bathtub heuristics** for specialized detection
+- **YOLOv8** (COCO) object detection, mapped directly to the target classes
+- **Cross-class NMS** per image
 
 ### 📐 3D Perception
-- **Pinhole camera model** for accurate 3D localization
-- **Depth fusion** from RGB-D cameras
-- **Coordinate transformation** with TF trees
+- **Correct decoding** of ROS `compressedDepth` (32FC1, quantized inverse depth)
+- **Pinhole back-projection** of the depth pixels inside each box
+- **Full TF chain in the map frame**, interpolated at each image timestamp, including the SLAM `map → odom` correction
 
-### 🧮 Machine Learning
-- **DBSCAN clustering** for temporal deduplication
-- **Adaptive thresholds** for different environments
-- **Cross-class filtering** to prevent misclassifications
+### 🧮 Multi-view fusion
+- **Greedy grouping** of observations across frames, with a minimum number of sightings
+- **Oriented boxes** fitted to each object's floor footprint seen from many viewpoints
+- **Overlap resolution** so that no two boxes overlap
 
 ### 🗺️ Mapping
-- **Occupancy grid generation** from point clouds
-- **Spatial filtering** for valid map regions
-- **Transform estimation** for multi-map alignment
+- **Map-server pixel conversion** with the bottom-left origin and the row flip
+- **Validated against the laser scans**: scan points land on the map's walls
 
 ---
 
@@ -96,10 +94,10 @@ Bathtub | Chair | Couch | Shelf | Table | WC (Toilet)
 
 ```mermaid
 graph LR
-    A[ROS2 Bags] -->|read_rosbag.py| B[RGB + Depth + TF]
+    A[ROS2 Bags] -->|read_rosbag.py| B[RGB + Depth + camera pose]
     B -->|det_sample.py| C[2D Detections]
-    C -->|occ_grid_map.py| D[3D Positions]
-    D -->|ch1.py| E[Map Visualization]
+    C -->|localize_objects.py| D[Oriented 3D objects]
+    D -->|ch1.py| E[Map PNG + YAML/JSON]
     
     style A fill:#e1f5ff
     style B fill:#fff4e1
@@ -112,10 +110,10 @@ graph LR
 
 | Stage | Input | Output | Key Technology |
 |-------|-------|--------|----------------|
-| **0. Data Extraction** | ROS2 .db3 files | RGB, depth, TF, intrinsics | ROS2 API |
+| **0. Data Extraction** | ROS2 .db3 files | Synced RGB, depth (m), camera pose in `map` | rosbag2, TF interpolation |
 | **1. Detection** | RGB images | 2D bounding boxes | YOLOv8 |
-| **2. 3D Localization** | 2D boxes + depth | 3D world positions | Pinhole model + DBSCAN |
-| **3. Visualization** | 3D positions + maps | Final PNG + YAML | Coordinate transforms + NMS |
+| **2. 3D Localization** | 2D boxes + depth + pose | Oriented 3D boxes in `map` | Pinhole model, multi-view fusion, `minAreaRect` |
+| **3. Visualization** | 3D boxes + provided maps | Final PNG + YAML + JSON | Map-server pixel conversion |
 
 ---
 
@@ -156,7 +154,7 @@ opencv-python>=4.5.0   # Computer vision
 pyyaml>=5.4.0         # Configuration files
 tqdm>=4.62.0          # Progress bars
 ultralytics>=8.0.0    # YOLOv8
-scikit-learn>=1.3.0   # DBSCAN clustering
+scipy>=1.8.0          # Rotations, TF interpolation
 ```
 
 ---
@@ -168,31 +166,29 @@ scikit-learn>=1.3.0   # DBSCAN clustering
 Run the complete pipeline with a single command:
 
 ```bash
-./run_challenge1.sh
+# DATA_DIR holds rosbags/<survey>/ and gridmap/<survey>/<map>.yaml
+# WORK_DIR receives the extracted frames (a few GB)
+./run_challenge1.sh DATA_DIR WORK_DIR yolov8m.pt
 ```
 
 ### Manual Execution
 
-Run stages individually for development and debugging:
+Run stages individually for development and debugging (after `source /opt/ros/humble/setup.bash`):
 
 ```bash
-# Stage 0: Extract data from ROS2 bags
-python3 src/read_rosbag.py \
-    --bag ~/aici_challenge/rosbags/bathroom \
-    --out ~/aici_challenge/outputs/bathroom
+# Stage 0: Extract synced RGB + depth + camera pose in the map frame
+python3 src/read_rosbag.py --bag DATA_DIR/rosbags/office --out WORK_DIR/frames/office
 
 # Stage 1: Detect objects with YOLOv8
-python3 src/det_sample.py \
-    --confidence 0.25 \
-    --model yolov8m.pt
+python3 src/det_sample.py --input WORK_DIR/frames/office --out WORK_DIR/detections/office --model yolov8m.pt
 
-# Stage 2: Estimate 3D positions and cluster
-python3 src/occ_grid_map.py \
-    --bathroom-input outputs/bathroom \
-    --office-input outputs/office
+# Stage 2: Fuse detections into oriented 3D objects
+python3 src/localize_objects.py --frames WORK_DIR/frames/office \
+    --detections WORK_DIR/detections/office/detections.json --out WORK_DIR/objects/office
 
-# Stage 3: Visualize on maps
-python3 src/ch1.py
+# Stage 3: Draw on the provided map and write the results
+python3 src/ch1.py --survey office --objects WORK_DIR/objects/office/objects.json \
+    --map DATA_DIR/gridmap/office/officeroom.yaml --out results/challenge1
 ```
 
 ### Challenge 3: Map Alignment
@@ -204,12 +200,12 @@ python3 src/ch3.py
 ### Output Files
 
 ```
+results/
+└── challenge1/
+    ├── <survey>_detections.png    # Oriented boxes on the provided map
+    ├── <survey>_detections.yaml   # Class, pose, dimensions, footprint corners
+    └── <survey>_detections.json   # Same content as the YAML
 outputs/
-├── challenge1/
-│   ├── bathroom_detected.png              # Visualization
-│   ├── bathroom_detections_final.yaml     # Metadata
-│   ├── office_detected.png                # Visualization
-│   └── office_detections_final.yaml       # Metadata
 └── challenge3/
     ├── aligned_occupancy_maps.png
     └── bathroom_office_alignment_transform.json
@@ -221,17 +217,19 @@ outputs/
 
 ### Detection Performance
 
-| Environment | Detections | Classes Found | Confidence | Processing Time |
-|-------------|-----------|---------------|------------|-----------------|
-| **Bathroom** | 1 | WC | 0.92 | ~10 min |
-| **Office** | 12 | Chair (11), Table (1), Couch (1) | 0.53-0.95 | ~12 min |
+| Survey | Objects | Classes | 3D observations used |
+|--------|---------|---------|----------------------|
+| **Bathroom** | 1 | WC (1) | 115 |
+| **Office** | 24 | Chair (22), Couch (2) | 1656 |
 
-### Quality Metrics
+With `--allow-under-table`, the office also keeps its 2 tables, which overlap the chairs pushed under them.
 
-- ✅ **Zero overlapping bounding boxes** (meets challenge requirement)
-- ✅ **All detections in valid map regions** (no gray/unknown areas)
-- ✅ **Realistic object positions** (match room layout)
-- ✅ **High confidence scores** (mean: 0.81)
+### Quality checks
+
+- ✅ **No overlapping boxes**: the largest pairwise footprint overlap is below 0.0001 m²
+- ✅ **Every object centre lies in free map space**: no filtering by cell type is applied, so this is a real check
+- ✅ **Plausible sizes**: the typical chair footprint is 0.68 × 0.44 m
+- ✅ **Frames verified against the maps**: laser scans land on the map walls (98.8 % bathroom, 83.8 % office)
 
 ### Challenge 3: Alignment
 
@@ -243,83 +241,91 @@ outputs/
 
 ## 🔬 Technical Approach
 
-### 3D Localization
+### Depth decoding
 
-**Pinhole Camera Model:**
+The ZED depth topic is `32FC1; compressedDepth`. Its PNG does **not** hold millimetres: it holds quantized inverse depth, with two constants `A` and `B` in a 12-byte header before the PNG.
 
 ```python
-# Back-projection: 2D pixel + depth → 3D position
+raw = A / depth + B        # how the codec encodes
+depth = A / (raw - B)      # how src/common.py decodes (A = 10100, B = -1009 here)
+```
+
+### Camera pose
+
+Each frame's camera pose is looked up in the `map` frame at the image timestamp:
+
+```
+map → odom → base_footprint → base_link → zed_camera_link → … → zed_left_camera_optical_frame
+```
+
+The `map → odom` link is the SLAM drift correction. Skipping it costs up to 0.6 m and 18° of yaw in the office survey. As a check, laser scans placed through this chain land on the provided maps' walls:
+
+| Method | Bathroom scan points within 5 cm of a wall | Office |
+|---|---|---|
+| Full chain in `map`, row flip | **98.8 %** | **83.8 %** |
+| No row flip | 11.7 % | 14.5 % |
+| `odom` frame only | 67.2 % | 32.1 % |
+
+### 3D localization
+
+For each 2D box, the depth pixels inside it are back-projected with the pinhole model and moved into the map frame:
+
+```python
 X = (u - cx) * Z / fx
 Y = (v - cy) * Z / fy
-
-# Transform to world frame
-P_world = T @ [X, Y, Z, 1]
+P_map = T_map_cam @ [X, Y, Z, 1]
 ```
 
-**Where:**
-- `(u, v)` = pixel coordinates
-- `Z` = depth from depth map
-- `(fx, fy, cx, cy)` = camera intrinsics
-- `T` = 4×4 transformation matrix
+Points near the floor or above 2 m are dropped. Then only points within a class-specific depth range behind the object's front surface are kept, which removes the wall seen behind or through chairs and tables. Boxes touching the image's left or right edge are skipped because they show only part of the object.
 
-### Temporal Clustering
+### Multi-view fusion
 
-**DBSCAN Parameters:**
-- **Office:** eps=0.8m (dense environment, many chairs)
-- **Bathroom:** eps=1.5m (sparse environment)
-- **min_samples:** 1 (every detection forms cluster)
+| Step | Method |
+|---|---|
+| Grouping | Greedy grouping around running centres with a per-class radius (Chair 0.45 m, WC 0.5 m, Table/Couch 0.9 m). Unlike single-linkage clustering, a row of chairs does not chain into one object. |
+| Noise rejection | An object must be seen in at least 3 frames. |
+| Oriented box | The group's points from all viewpoints are projected onto the floor. Cells seen by at least two observations are kept, and `cv2.minAreaRect` fits the oriented footprint. |
+| Overlaps | Same-class boxes that overlap strongly are merged. Small overlaps shrink the weaker box. Otherwise the weaker box is dropped. The final boxes do not overlap. |
 
-**Effect:** Reduces ~200-400 raw detections → 1-12 unique objects
+### Map drawing
 
-### Multi-Stage Filtering
-
-Zero overlapping boxes achieved through **4-stage pipeline:**
-
-| Stage | Method | Threshold | Purpose |
-|-------|--------|-----------|---------|
-| 1️⃣ | Per-frame NMS | IoU 0.2 | Single-image duplicates |
-| 2️⃣ | DBSCAN | 0.8-1.5m | Temporal duplicates |
-| 3️⃣ | Cross-class NMS | IoU 0.05 | Misclassifications |
-| 4️⃣ | Final NMS | IoU 0.3 | Post-projection overlaps |
-
-### Class Mapping
-
-**COCO → Target Classes:**
+ROS map-server images have their origin at the **bottom-left** corner, while image row 0 is the **top**. A map point converts to pixels as:
 
 ```python
-'chair'        → Chair
-'couch'/'sofa' → Couch
-'dining table' → Table
-'toilet'       → WC
-'book' (office) → Shelf
-
-# Custom heuristic for bathroom:
-if (area > 30k px) and (aspect_ratio > 1.2):
-    'bed'/'couch' → Bathtub
+col = (x - origin_x) / resolution
+row = height - (y - origin_y) / resolution
 ```
+
+### Class mapping
+
+| COCO class | Target class |
+|---|---|
+| `chair` | Chair |
+| `couch` | Couch |
+| `dining table` | Table |
+| `toilet` | WC |
+
+COCO has no bathtub or shelf class, so these are not detected. Earlier versions guessed them from `book`, `bed` or `sink` boxes, which produced false objects.
 
 ---
 
 ## 📁 Project Structure
 
-aici_challenge/
-├── README.md           
-├── src/                
-│   ├── read_rosbag.py
-│   ├── det_sample.py
-│   ├── occ_grid_map.py
-│   ├── ch1.py
-│   └── ch3.py
-└── outputs/            
-    ├── challenge1/
-    │   ├── bathroom_detected.png
-    │   ├── bathroom_detections_final.yaml
-    │   ├── office_detected.png
-    │   └── office_detections_final.yaml
+```
+├── README.md
+├── run_challenge1.sh            # Full Challenge 1 pipeline for every survey
+├── src/
+│   ├── common.py                # Bag reading, TF buffer, depth decoding, map coordinates
+│   ├── read_rosbag.py           # Stage 0: synced RGB + depth + camera pose
+│   ├── det_sample.py            # Stage 1: YOLOv8 detection
+│   ├── localize_objects.py      # Stage 2: multi-view fusion into oriented 3D boxes
+│   ├── ch1.py                   # Stage 3: draw on the map, write PNG/YAML/JSON
+│   └── ch3.py                   # Challenge 3 (see Known Limitations)
+├── results/
+│   └── challenge1/              # Final Challenge 1 results per survey
+└── outputs/
     └── challenge3/
-        ├── aligned_occupancy_maps.png
-        ├── *.json
-        └── *.yaml
+```
 
 ## 🎓 Key Learnings
 
@@ -388,14 +394,15 @@ aici_challenge/
 ## ⚠️ Known Limitations
 
 ### Detection
-- **Bathtub:** Heuristic-based, may miss unusual angles (0 detected)
-- **Shelf:** Proxy detection via books, empty shelves missed
-- **Occlusion:** Heavily occluded objects may be missed (major challenge for detecting WC)
+- **Bathtub and Shelf:** COCO has no such classes, so they are not detected
+- **Tables:** with the strict no-overlap rule, tables surrounded by chairs are dropped. Use `--allow-under-table` to keep them
+- **Long couch against a window:** the right-hand office couch box is wider than the real couch, because the window and wall behind it are hard to separate from it
+- **Occlusion and range:** depth is trusted only up to 3.5 m, so objects seen only from far away are missed
 
 ### System
-- **Static assumption:** Furniture must remain stationary
-- **Frame sampling:** Every 5th frame (trades coverage for speed)
-- **Single camera:** Limited field of view vs. multi-camera SLAM
+- **Static assumption:** furniture must stay in place during the survey
+- **Frame sampling:** every 2nd synchronized frame is used
+- **Data:** the challenge describes 2 surveys per environment, but only one survey per environment was available here
 
 ### Challenge 3
 - **No rotation:** Assumes maps share orientation (works for this dataset)

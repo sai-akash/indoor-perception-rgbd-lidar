@@ -1,172 +1,115 @@
 #!/usr/bin/env python3
-"""
-Challenge 1 – Automatic overlay for both office and bathroom
-Generates detected PNGs and YAML metadata for each survey.
+"""Stage 3: draw the oriented object boxes on the provided occupancy grid map.
+
+Outputs, per survey, in the results folder:
+  <survey>_detections.png    map with oriented boxes and labels
+  <survey>_detections.yaml   class, pose (map frame), dimensions, footprint corners
+  <survey>_detections.json   same content as the YAML
+
+Objects are not filtered by map cell value. Earlier versions dropped objects
+that fell in unknown (grey) cells, which hid localization errors. Instead, the
+cell type under each object centre is reported.
 """
 
-import os, cv2, yaml, json, numpy as np
+import argparse
+import json
 from pathlib import Path
 
-def process_survey(survey, outputs_dir, gridmap_root, transform_file):
-    print(f"\n[INFO] Processing survey: {survey}")
+import cv2
+import numpy as np
+import yaml
 
-    # --- Select correct map filename
-    map_name = "officeroom.yaml" if survey == "office" else "bathroom.yaml"
-    yaml_path = gridmap_root / survey / map_name
-    with open(yaml_path, "r") as f:
-        meta = yaml.safe_load(f)
+from common import GridMap
 
-    map_img_path = gridmap_root / survey / meta["image"]
-    if not map_img_path.exists():
-        pgm = list((gridmap_root / survey).glob("*.pgm"))
-        if pgm:
-            map_img_path = pgm[0]
-            print(f"[WARN] Using fallback image {map_img_path.name}")
+COLORS = {"Chair": (0, 170, 0), "Couch": (200, 60, 0), "Table": (0, 140, 255), "WC": (200, 0, 200)}
+SCALE = 2  # upsample the map so labels stay readable
 
-    # --- Load map
-    map_gray = cv2.imread(str(map_img_path), cv2.IMREAD_GRAYSCALE)
-    map_color = cv2.cvtColor(map_gray, cv2.COLOR_GRAY2BGR)
-    h, w = map_gray.shape
-    origin = meta["origin"][:2]
-    resolution = float(meta["resolution"])
 
-    print(f"[INFO] Map size: {w}x{h}, resolution: {resolution}m/px, origin: {origin}")
+def cell_type(gm, col, row):
+    r, c = int(row), int(col)
+    if not (0 <= r < gm.height and 0 <= c < gm.width):
+        return "outside_map"
+    v = gm.image[r, c]
+    return "occupied" if v < 50 else "free" if v > 230 else "unknown"
 
-    # --- Alignment correction (none needed for Challenge 1)
-    x_shift = 0
-    y_shift = 0
 
-    # --- Load detections
-    det_path = outputs_dir / f"{survey}_detections.json"
-    det = json.load(open(det_path))["detections"]
-    print(f"[INFO] Loaded {len(det)} detections")
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--survey", required=True, help="Survey name used in output file names")
+    ap.add_argument("--objects", required=True, help="objects.json from localize_objects.py")
+    ap.add_argument("--map", required=True, help="Map YAML file (map_server format)")
+    ap.add_argument("--out", default="results/challenge1", help="Results folder")
+    args = ap.parse_args()
 
-    yaml_out = []
-    skipped_gray = 0
-    skipped_bounds = 0
+    gm = GridMap(Path(args.map).expanduser())
+    objects = json.loads(Path(args.objects).expanduser().read_text())["objects"]
+    out = Path(args.out).expanduser()
+    out.mkdir(parents=True, exist_ok=True)
 
-    for d in det:
-        cls = d["class"]
-        conf = d.get("confidence", 1.0)
-        pos = d["pose"]["position"]
-        dims = d.get("dimensions", {"width": 0.5, "height": 0.5})
-        xw, yw = pos[0], pos[1]
+    canvas = cv2.cvtColor(gm.image, cv2.COLOR_GRAY2BGR)
+    canvas = cv2.resize(canvas, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_NEAREST)
 
-        # Clamp realistic object sizes (0.3–1.0 m)
-        width_m = max(0.3, min(dims.get("width", 0.5), 1.0))
-        height_m = max(0.3, min(dims.get("height", 0.5), 1.0))
-        w_px = int(width_m / resolution)
-        h_px = int(height_m / resolution)
+    records, where = [], {}
+    for o in objects:
+        px = gm.world_to_pixel(o["footprint_corners"])
+        centre_px = gm.world_to_pixel(o["pose"]["position"][:2])[0]
+        kind = cell_type(gm, *centre_px)
+        where[kind] = where.get(kind, 0) + 1
 
-        # --- Use stored map coords if available, else compute
-        if "map_coordinates" in d and d["map_coordinates"]:
-            x_px = int(d["map_coordinates"]["x"])
-            y_px = int(d["map_coordinates"]["y"])
-        else:
-            x_px = int((xw - origin[0]) / resolution + x_shift)
-            y_px = int(((yw - origin[1]) / resolution) + y_shift)
+        color = COLORS.get(o["class"], (0, 0, 255))
+        poly = np.round(px * SCALE).astype(np.int32)
+        overlay = canvas.copy()
+        cv2.fillPoly(overlay, [poly], color)
+        cv2.addWeighted(overlay, 0.25, canvas, 0.75, 0, canvas)
+        cv2.polylines(canvas, [poly], True, color, 2, cv2.LINE_AA)
+        # Heading tick from the centre towards the box's length axis
+        yaw = o["pose"]["yaw"]
+        tip = np.array(o["pose"]["position"][:2]) + 0.5 * o["dimensions"]["length"] * np.array([np.cos(yaw), np.sin(yaw)])
+        c0 = np.round(centre_px * SCALE).astype(int)
+        c1 = np.round(gm.world_to_pixel(tip)[0] * SCALE).astype(int)
+        cv2.line(canvas, tuple(c0), tuple(c1), color, 1, cv2.LINE_AA)
+        label = f"{o['class']} {o['id']}"
+        org = (int(poly[:, 0].min()), int(poly[:, 1].min()) - 4)
+        cv2.putText(canvas, label, org, cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 3, cv2.LINE_AA)
+        cv2.putText(canvas, label, org, cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
 
-        # --- Skip detections outside map bounds
-        if not (0 <= x_px < w and 0 <= y_px < h):
-            skipped_bounds += 1
-            continue
-
-        # --- Skip detections in gray/unknown area
-        pixel_value = map_gray[y_px, x_px]
-        
-        # Check center pixel (gray is 200-210)
-        if 200 <= pixel_value <= 210:
-            skipped_gray += 1
-            continue
-        
-        # Check surrounding region (5x5 pixels) to ensure not mostly gray
-        check_radius = 5
-        y_min = max(0, y_px - check_radius)
-        y_max = min(h, y_px + check_radius)
-        x_min = max(0, x_px - check_radius)
-        x_max = min(w, x_px + check_radius)
-        region = map_gray[y_min:y_max, x_min:x_max]
-        mean_val = np.mean(region)
-        
-        if 200 <= mean_val <= 210:
-            skipped_gray += 1
-            continue
-
-        # --- Draw boxes
-        cv2.rectangle(map_color,
-                      (x_px - w_px // 2, y_px - h_px // 2),
-                      (x_px + w_px // 2, y_px + h_px // 2),
-                      (0, 0, 255), 2)
-        cv2.putText(map_color, cls,
-                    (x_px - 10, y_px - h_px // 2 - 5),
-                    cv2.FONT_HERSHEY_SIMPLEX, 0.4, (255, 0, 0), 1)
-
-        yaml_out.append({
-            "class": cls,
-            "confidence": float(conf),
-            "pose_map": [float(x_px), float(y_px)],
-            "pose_world": [float(xw), float(yw)],
-            "size_m": [float(width_m), float(height_m)]
+        records.append({
+            "id": o["id"],
+            "class": o["class"],
+            "confidence": o["confidence"],
+            "num_observations": o["num_observations"],
+            "pose": {
+                "frame": "map",
+                "position": o["pose"]["position"],
+                "yaw_rad": o["pose"]["yaw"],
+                "orientation_xyzw": o["pose"]["orientation"],
+            },
+            "dimensions_m": o["dimensions"],
+            "footprint_corners_map": o["footprint_corners"],
+            "footprint_corners_px": [[round(float(c), 1), round(float(r), 1)] for c, r in px],
+            "map_cell_at_centre": kind,
         })
 
-    print(f"[INFO] Skipped: {skipped_bounds} out-of-bounds, {skipped_gray} in gray/unmapped area")
-    print(f"[INFO] Valid detections before NMS: {len(yaml_out)}")
+    # Legend
+    y = 20
+    for cls in sorted({r["class"] for r in records}):
+        n = sum(r["class"] == cls for r in records)
+        cv2.rectangle(canvas, (10, y - 12), (26, y + 2), COLORS.get(cls, (0, 0, 255)), -1)
+        cv2.putText(canvas, f"{cls} x{n}", (32, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1, cv2.LINE_AA)
+        y += 22
 
-    # -------------------------------------------------------------
-    # Remove overlapping detections (IoU > 0.3)
-    # -------------------------------------------------------------
-    def iou(box1, box2):
-        xA = max(box1[0], box2[0])
-        yA = max(box1[1], box2[1])
-        xB = min(box1[2], box2[2])
-        yB = min(box1[3], box2[3])
-        inter = max(0, xB - xA) * max(0, yB - yA)
-        area1 = (box1[2]-box1[0]) * (box1[3]-box1[1])
-        area2 = (box2[2]-box2[0]) * (box2[3]-box2[1])
-        union = area1 + area2 - inter
-        return inter / union if union > 0 else 0
+    doc = {
+        "survey": args.survey,
+        "map": {"yaml": Path(args.map).name, "resolution": gm.resolution,
+                "origin": gm.origin.tolist(), "width_px": gm.width, "height_px": gm.height},
+        "num_detections": len(records),
+        "detections": records,
+    }
+    cv2.imwrite(str(out / f"{args.survey}_detections.png"), canvas)
+    (out / f"{args.survey}_detections.json").write_text(json.dumps(doc, indent=2))
+    (out / f"{args.survey}_detections.yaml").write_text(yaml.safe_dump(doc, sort_keys=False))
+    print(f"[DONE] {args.survey}: {len(records)} objects drawn; centre cells {where} -> {out}")
 
-    filtered, boxes = [], []
-    for d in yaml_out:
-        x, y = d["pose_map"]
-        w_px = int(d["size_m"][0] / resolution)
-        h_px = int(d["size_m"][1] / resolution)
-        box = [x - w_px//2, y - h_px//2, x + w_px//2, y + h_px//2]
-        if all(iou(box, b) <= 0.3 for b in boxes):
-            filtered.append(d)
-            boxes.append(box)
-    
-    print(f"[INFO] Valid detections after NMS: {len(filtered)}")
-    yaml_out = filtered
 
-    # --- Save results
-    out_img = outputs_dir / f"{survey}_detected.png"
-    out_yaml = outputs_dir / f"{survey}_detections_final.yaml"
-    cv2.imwrite(str(out_img), map_color)
-    yaml.dump(yaml_out, open(out_yaml, "w"))
-    print(f"[✓] Saved {out_img.name} with {len(yaml_out)} detections")
-    print(f"[✓] Saved {out_yaml.name}")
-
-# -------------------------------------------------------------------
-# MAIN
-# -------------------------------------------------------------------
-base = Path("~/aici_challenge").expanduser()
-outputs = base / "outputs" / "challenge1"
-gridmaps = base / "gridmap"
-transform = base / "outputs" / "aligned_maps_transform.json"
-
-print("="*60)
-print("Challenge 1: Object Detection Overlay")
-print("="*60)
-
-for name in ["office", "bathroom"]:
-    process_survey(name, outputs, gridmaps, transform)
-
-print("\n" + "="*60)
-print("✅ Challenge 1 completed for both surveys.")
-print("="*60)
-print("\nGenerated files:")
-print("  - office_detected.png")
-print("  - office_detections_final.yaml")
-print("  - bathroom_detected.png")
-print("  - bathroom_detections_final.yaml")
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,80 @@
+{
+  "survey": "bathroom",
+  "map": {
+    "yaml": "bathroom.yaml",
+    "resolution": 0.015,
+    "origin": [
+      -1.88,
+      -2.59,
+      0.0
+    ],
+    "width_px": 391,
+    "height_px": 380
+  },
+  "num_detections": 1,
+  "detections": [
+    {
+      "id": 0,
+      "class": "WC",
+      "confidence": 0.921,
+      "num_observations": 87,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -1.185,
+          -1.29,
+          0.326
+        ],
+        "yaw_rad": -1.5708,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.7071,
+          0.7071
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.69,
+        "width": 0.48,
+        "height": 0.652
+      },
+      "footprint_corners_map": [
+        [
+          -0.945,
+          -1.635
+        ],
+        [
+          -0.945,
+          -0.945
+        ],
+        [
+          -1.425,
+          -0.945
+        ],
+        [
+          -1.425,
+          -1.635
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          62.3,
+          316.3
+        ],
+        [
+          62.3,
+          270.3
+        ],
+        [
+          30.3,
+          270.3
+        ],
+        [
+          30.3,
+          316.3
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    }
+  ]
+}
