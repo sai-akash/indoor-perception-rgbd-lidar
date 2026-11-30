@@ -1,310 +1,246 @@
 #!/usr/bin/env python3
+"""Challenge 3: find the rigid transform that aligns two occupancy grid maps.
 
-#Challenge 3: Generate Aligned Occupancy Grid Maps : Takes the provided  files and aligns them using computed transform
+The two maps come from separate surveys of the same environment, so each has
+its own frame and the map origins say nothing about how they relate. The
+transform is estimated from the walls in the maps:
+
+  1. Take the occupied cells of both maps as 2D points in metres, each in its
+     own map frame.
+  2. Global search: for every rotation of map B (1 degree steps), rasterize
+     its walls and cross-correlate them (FFT) with a smoothed wall image of
+     map A. The correlation peak gives the best translation for that rotation.
+     The best rotation is then refined in 0.1 degree steps.
+  3. Refine with ICP (iterative closest point): match each B wall point to
+     its nearest A wall point, keep the closest 80%, solve the rigid
+     transform in closed form (SVD), and repeat with a shrinking distance.
+  4. Report the fit: the share of B wall points within 10 cm of an A wall,
+     counted only where map A has observed space (the maps overlap partly).
+     The best rotation more than 10 degrees away from the winner is reported
+     too: a score close to the winner's means the result is ambiguous.
+
+The transform T_A_B maps a point from map B's frame into map A's frame:
+    [x_A, y_A, 1]^T = T_A_B @ [x_B, y_B, 1]^T
+
+Outputs in the results folder:
+  <name>_transform.json / .yaml   transform, fit quality, map metadata
+  <name>_aligned.png              map A (green) and map B (blue) overlaid in A's frame
+"""
+
+import argparse
+import json
+import math
+from pathlib import Path
+
 import cv2
 import numpy as np
 import yaml
-import json
-from pathlib import Path
+from scipy.ndimage import distance_transform_edt
+from scipy.signal import fftconvolve
+from scipy.spatial import cKDTree
 
-def load_pgm_map(pgm_path):
-    """Load PGM map file"""
-    img = cv2.imread(str(pgm_path), cv2.IMREAD_GRAYSCALE)
-    if img is None:
-        raise FileNotFoundError(f"Could not load map: {pgm_path}")
+from common import GridMap
+
+GRID = 0.05          # search grid (m)
+SIGMA = 0.10         # wall match tolerance in the correlation score (m)
+INLIER = 0.10        # fit tolerance for the reported score (m)
+
+
+def wall_points(gm):
+    """Occupied cells as (x, y) in the map's own frame (metres)."""
+    r, c = np.nonzero(gm.occupied_mask())
+    local = np.stack([(c + 0.5) * gm.resolution, (gm.height - r - 0.5) * gm.resolution], 1)
+    yaw = gm.origin[2]
+    R = np.array([[math.cos(yaw), -math.sin(yaw)], [math.sin(yaw), math.cos(yaw)]])
+    return local @ R.T + gm.origin[:2]
+
+
+def known_mask_lookup(gm):
+    known = ~gm.unknown_mask()
+
+    def is_known(xy):
+        px = gm.world_to_pixel(xy).astype(int)
+        ok = (px[:, 0] >= 0) & (px[:, 0] < gm.width) & (px[:, 1] >= 0) & (px[:, 1] < gm.height)
+        out = np.zeros(len(xy), bool)
+        out[ok] = known[px[ok, 1], px[ok, 0]]
+        return out
+    return is_known
+
+
+def rot(theta):
+    c, s = math.cos(theta), math.sin(theta)
+    return np.array([[c, -s], [s, c]])
+
+
+def rasterize(pts, origin, shape):
+    img = np.zeros(shape, np.float32)
+    ij = np.floor((pts - origin) / GRID).astype(int)
+    ok = (ij[:, 0] >= 0) & (ij[:, 0] < shape[1]) & (ij[:, 1] >= 0) & (ij[:, 1] < shape[0])
+    img[ij[ok, 1], ij[ok, 0]] = 1.0
     return img
 
-def load_yaml_config(yaml_path):
-    """Load map YAML configuration"""
-    with open(yaml_path, 'r') as f:
-        config = yaml.safe_load(f)
-    return config
 
-def compute_alignment_transform(bathroom_config, office_config):
-   
-    # Get origins
-    bathroom_origin = np.array(bathroom_config['origin'][:2])
-    office_origin = np.array(office_config['origin'][:2])
-    
-    # Get resolutions
-    bathroom_res = bathroom_config['resolution']
-    office_res = office_config['resolution']
-    
-    # Compute translation in meters
-    translation_meters = office_origin - bathroom_origin
-    
-    # Convert to pixels (using bathroom resolution as reference)
-    translation_pixels = translation_meters / bathroom_res
-    
-    print(f"Bathroom origin: {bathroom_origin}")
-    print(f"Office origin: {office_origin}")
-    print(f"Translation (meters): {translation_meters}")
-    print(f"Translation (pixels): {translation_pixels}")
-    
-    return translation_pixels, translation_meters
+def global_search(A, B):
+    """Best (theta, t, score) over all rotations, plus the best score > 10 deg away."""
+    a0 = A.min(0) - 1.0
+    shape_a = tuple((np.ceil((A.max(0) + 1.0 - a0) / GRID)).astype(int)[::-1])
+    occ_a = rasterize(A, a0, shape_a)
+    dist = distance_transform_edt(occ_a == 0) * GRID
+    score_a = np.exp(-dist ** 2 / (2 * SIGMA ** 2)).astype(np.float32)
 
-def create_aligned_visualization(bathroom_map, office_map, translation_pixels):
-    
-    print(f"\nCreating aligned visualization...")
-    print(f"Bathroom map shape: {bathroom_map.shape}")
-    print(f"Office map shape: {office_map.shape}")
-    print(f"Translation: {translation_pixels}")
-    
-    # Calculate canvas size needed to fit both maps
-    tx, ty = int(translation_pixels[0]), int(translation_pixels[1])
-    
-    # Calculate bounding box for both maps
-    # Bathroom at origin (0,0)
-    bathroom_bounds = {
-        'min_x': 0,
-        'max_x': bathroom_map.shape[1],
-        'min_y': 0,
-        'max_y': bathroom_map.shape[0]
-    }
-    
-    # Office at translated position
-    office_bounds = {
-        'min_x': tx,
-        'max_x': tx + office_map.shape[1],
-        'min_y': ty,
-        'max_y': ty + office_map.shape[0]
-    }
-    
-    # Overall bounding box
-    overall_min_x = min(bathroom_bounds['min_x'], office_bounds['min_x'])
-    overall_max_x = max(bathroom_bounds['max_x'], office_bounds['max_x'])
-    overall_min_y = min(bathroom_bounds['min_y'], office_bounds['min_y'])
-    overall_max_y = max(bathroom_bounds['max_y'], office_bounds['max_y'])
-    
-    # Canvas dimensions with padding
-    padding = 100
-    canvas_width = int(overall_max_x - overall_min_x) + 2 * padding
-    canvas_height = int(overall_max_y - overall_min_y) + 2 * padding
-    
-    print(f"Canvas size: {canvas_width}x{canvas_height}")
-    print(f"Overall bounds: X=[{overall_min_x}, {overall_max_x}], Y=[{overall_min_y}, {overall_max_y}]")
-    
-    # Create color canvas (white background)
-    canvas = np.ones((canvas_height, canvas_width, 3), dtype=np.uint8) * 255
-    
-    # Calculate offsets to center everything
-    bathroom_offset_x = padding - int(overall_min_x)
-    bathroom_offset_y = padding - int(overall_min_y)
-    
-    # Position office map based on translation
-    office_offset_x = bathroom_offset_x + tx
-    office_offset_y = bathroom_offset_y + ty
-    
-    print(f"Bathroom position: ({bathroom_offset_x}, {bathroom_offset_y})")
-    print(f"Office position: ({office_offset_x}, {office_offset_y})")
-    
-    # Create colored versions of maps
-    # Bathroom = Green channel
-    bathroom_colored = np.zeros((bathroom_map.shape[0], bathroom_map.shape[1], 3), dtype=np.uint8)
-    bathroom_colored[:, :, 1] = bathroom_map  # Green channel
-    
-    # Office = Blue channel
-    office_colored = np.zeros((office_map.shape[0], office_map.shape[1], 3), dtype=np.uint8)
-    office_colored[:, :, 0] = office_map  # Blue channel
-    
-    # Create masks for occupied space (black pixels = obstacles)
-    bathroom_mask = bathroom_map < 250
-    office_mask = office_map < 250
-    
-    # Place bathroom map (green tint)
-    y1_b = bathroom_offset_y
-    y2_b = bathroom_offset_y + bathroom_map.shape[0]
-    x1_b = bathroom_offset_x
-    x2_b = bathroom_offset_x + bathroom_map.shape[1]
-    
-    # Ensure within bounds
-    if y1_b >= 0 and x1_b >= 0 and y2_b <= canvas_height and x2_b <= canvas_width:
-        # Create bathroom mask for non-gray areas
-        bathroom_free = bathroom_map > 250  # Free space (white)
-        bathroom_occupied = bathroom_map < 100  # Obstacles (black)
-        
-        # Apply bathroom with green tint (BGR format)
-        canvas[y1_b:y2_b, x1_b:x2_b][bathroom_free] = [220, 255, 220]  # Light green (BGR)
-        canvas[y1_b:y2_b, x1_b:x2_b][bathroom_occupied] = [0, 100, 0]  # Dark green (BGR)
-        print(f" Bathroom map placed")
-    else:
-        print(f"Bathroom map out of bounds!")
-    
-    # Place office map (blue tint)  
-    y1_o = office_offset_y
-    y2_o = office_offset_y + office_map.shape[0]
-    x1_o = office_offset_x
-    x2_o = office_offset_x + office_map.shape[1]
-    
-    print(f"Office bounds: Y=[{y1_o}, {y2_o}], X=[{x1_o}, {x2_o}]")
-    print(f"Canvas bounds: Y=[0, {canvas_height}], X=[0, {canvas_width}]")
-    
-    # Ensure within bounds
-    if y1_o >= 0 and x1_o >= 0 and y2_o <= canvas_height and x2_o <= canvas_width:
-        # Create office mask for non-gray areas
-        office_free = office_map > 250  # Free space (white)
-        office_occupied = office_map < 100  # Obstacles (black)
-        
-        # Apply office with blue tint (overlay on existing)
-        office_region = canvas[y1_o:y2_o, x1_o:x2_o].copy()
-        
-        # Where office has free space, apply blue (BGR format!)
-        office_region[office_free] = [255, 220, 220]  # Light blue for free space (BGR)
-        # Where office has obstacles, apply dark blue (BGR format!)
-        office_region[office_occupied] = [100, 0, 0]  # Dark blue for obstacles (BGR)
-        
-        canvas[y1_o:y2_o, x1_o:x2_o] = office_region
-        print(f"Office map placed")
-        
-        # Check if there's overlap for logging purposes only
-        overlap_y_start = max(y1_b, y1_o)
-        overlap_y_end = min(y2_b, y2_o)
-        overlap_x_start = max(x1_b, x1_o)
-        overlap_x_end = min(x2_b, x2_o)
-        
-        if overlap_y_start < overlap_y_end and overlap_x_start < overlap_x_end:
-            overlap_area = (overlap_y_end - overlap_y_start) * (overlap_x_end - overlap_x_start)
-            print(f"Maps overlap in region Y=[{overlap_y_start}, {overlap_y_end}], X=[{overlap_x_start}, {overlap_x_end}]")
-            print(f"Overlap area: {overlap_area} pixels")
-        else:
-            print(f"No spatial overlap between maps")
-    else:
-        print(f"Office map out of bounds!")
-        # If office is out of bounds, we need a bigger canvas
-        return None  # Signal to retry with bigger canvas
-    
-    # Add simple title
-    font = cv2.FONT_HERSHEY_SIMPLEX
-    cv2.putText(canvas, "Aligned Maps", (20, 40), font, 1.2, (0, 0, 0), 2)
-    
-    # Legend
-    legend_y = canvas_height - 140
-    legend_x = 20
-    
-    # Bathroom (dark green) - BGR format
-    cv2.rectangle(canvas, (legend_x, legend_y), (legend_x + 40, legend_y + 30), (0, 100, 0), -1)
-    cv2.putText(canvas, "Bathroom", (legend_x + 50, legend_y + 22), font, 0.7, (0, 0, 0), 2)
-    
-    # Office (dark blue) - BGR format  
-    cv2.rectangle(canvas, (legend_x, legend_y + 40), (legend_x + 40, legend_y + 70), (100, 0, 0), -1)
-    cv2.putText(canvas, "Office", (legend_x + 50, legend_y + 62), font, 0.7, (0, 0, 0), 2)
-    
-    return canvas
+    def evaluate(theta):
+        Bt = B @ rot(theta).T
+        b0 = Bt.min(0)
+        shape_b = tuple((np.ceil((Bt.max(0) - b0) / GRID) + 1).astype(int)[::-1])
+        img_b = rasterize(Bt, b0, shape_b)
+        corr = fftconvolve(score_a, img_b[::-1, ::-1], mode="full")
+        k = np.unravel_index(np.argmax(corr), corr.shape)
+        shift = np.array([k[1] - (shape_b[1] - 1), k[0] - (shape_b[0] - 1)])
+        t = a0 + shift * GRID - b0
+        return corr[k] / img_b.sum(), t
 
-def save_transform(translation_pixels, translation_meters, bathroom_config, office_config, output_path):
-    #Save alignment transform to JSON
-    
-    # Create transformation matrix (2D affine: translation only, no rotation)
-    # [1  0  tx]
-    # [0  1  ty]
-    transform_matrix = [
-        [1.0, 0.0, float(translation_pixels[0])],
-        [0.0, 1.0, float(translation_pixels[1])]
-    ]
-    
-    transform_data = {
-        "environment": "bathroom_and_office",
-        "description": "Transform to align office map with bathroom map",
-        "transformation_matrix": transform_matrix,
-        "translation_pixels": [float(translation_pixels[0]), float(translation_pixels[1])],
-        "translation_meters": [float(translation_meters[0]), float(translation_meters[1])],
-        "resolution": bathroom_config['resolution'],
-        "bathroom_origin": bathroom_config['origin'][:2],
-        "office_origin": office_config['origin'][:2]
-    }
-    
-    # Save JSON
-    json_path = output_path.parent / "bathroom_office_alignment_transform.json"
-    with open(json_path, 'w') as f:
-        json.dump(transform_data, f, indent=2)
-    print(f"\n Saved transform: {json_path}")
-    
-    # Save YAML
-    yaml_path = output_path.parent / "bathroom_office_alignment_transform.yaml"
-    with open(yaml_path, 'w') as f:
-        yaml.dump(transform_data, f, default_flow_style=False)
-    print(f"Saved transform: {yaml_path}")
-    
-    return transform_data
+    coarse = [(math.radians(d),) + evaluate(math.radians(d)) for d in range(0, 360)]
+    best = max(coarse, key=lambda r: r[1])
+    fine = [(best[0] + math.radians(d),) + evaluate(best[0] + math.radians(d))
+            for d in np.arange(-1.0, 1.01, 0.1)]
+    best = max(fine, key=lambda r: r[1])
+    far = [r for r in coarse if abs((math.degrees(r[0] - best[0]) + 180) % 360 - 180) > 10]
+    runner_up = max(far, key=lambda r: r[1])
+    return best, runner_up
+
+
+def icp(A, B, theta, t, iterations=40):
+    tree = cKDTree(A)
+    R = rot(theta)
+    for i in range(iterations):
+        max_d = max(0.1, 0.5 * (1 - i / iterations))
+        Bt = B @ R.T + t
+        d, idx = tree.query(Bt, distance_upper_bound=max_d)
+        ok = np.isfinite(d)
+        if ok.sum() < 10:
+            break
+        keep = ok & (d <= np.percentile(d[ok], 80))
+        P, Q = B[keep], A[idx[keep]]
+        mp, mq = P.mean(0), Q.mean(0)
+        U, _, Vt = np.linalg.svd((P - mp).T @ (Q - mq))
+        Rn = (U @ Vt).T
+        if np.linalg.det(Rn) < 0:
+            Vt[-1] *= -1
+            Rn = (U @ Vt).T
+        R, t = Rn, mq - mp @ Rn.T
+    return math.atan2(R[1, 0], R[0, 0]), t
+
+
+def fit_quality(A, B, theta, t, is_known_a):
+    Bt = B @ rot(theta).T + t
+    in_overlap = is_known_a(Bt)
+    d, _ = cKDTree(A).query(Bt[in_overlap])
+    return {"overlap_wall_points": int(in_overlap.sum()),
+            "inlier_ratio": round(float(np.mean(d < INLIER)), 3) if len(d) else 0.0,
+            "rms_inliers_m": round(float(np.sqrt(np.mean(d[d < INLIER] ** 2))), 4) if np.any(d < INLIER) else None}
+
+
+def render(ga, gb, T, path, title):
+    """Draw both maps in A's frame at A's resolution: A green, B blue, shared walls dark."""
+    res = ga.resolution
+    # B's pixels -> world B -> world A
+    rb, cb = np.mgrid[0:gb.height, 0:gb.width]
+    xb = gb.origin[0] + (cb + 0.5) * gb.resolution
+    yb = gb.origin[1] + (gb.height - rb - 0.5) * gb.resolution
+    pa = (T @ np.stack([xb.ravel(), yb.ravel(), np.ones(xb.size)]))[:2].T
+    ax0, ay0 = ga.origin[0], ga.origin[1]
+    xmin = min(ax0, pa[:, 0].min()) - 0.5
+    ymin = min(ay0, pa[:, 1].min()) - 0.5
+    xmax = max(ax0 + ga.width * res, pa[:, 0].max()) + 0.5
+    ymax = max(ay0 + ga.height * res, pa[:, 1].max()) + 0.5
+    W, H = int((xmax - xmin) / res), int((ymax - ymin) / res)
+    canvas = np.full((H, W, 3), 230, np.uint8)
+    to_px = lambda x, y: (((x - xmin) / res).astype(int), (H - 1 - (y - ymin) / res).astype(int))
+
+    def paint(xs, ys, vals, free_col, occ_col):
+        c, r = to_px(xs, ys)
+        ok = (c >= 0) & (c < W) & (r >= 0) & (r < H)
+        c, r, v = c[ok], r[ok], vals[ok]
+        f, o = v > 230, v < 50
+        canvas[r[f], c[f]] = (canvas[r[f], c[f]] * 0.5 + np.array(free_col) * 0.5).astype(np.uint8)
+        canvas[r[o], c[o]] = occ_col
+
+    ra, ca = np.mgrid[0:ga.height, 0:ga.width]
+    xa = ga.origin[0] + (ca + 0.5) * res
+    ya = ga.origin[1] + (ga.height - ra - 0.5) * res
+    paint(xa.ravel(), ya.ravel(), ga.image.ravel(), (200, 255, 200), (0, 140, 0))
+    paint(pa[:, 0], pa[:, 1], gb.image.ravel(), (255, 215, 200), (200, 60, 0))
+    scale = max(1, int(round(800 / max(H, W))))
+    canvas = cv2.resize(canvas, None, fx=scale, fy=scale, interpolation=cv2.INTER_NEAREST)
+    cv2.putText(canvas, title, (10, 24), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 2)
+    for k, (txt, col) in enumerate([("map A (survey 1)", (0, 140, 0)), ("map B (survey 2)", (200, 60, 0))]):
+        y = 48 + 22 * k
+        cv2.rectangle(canvas, (10, y - 12), (26, y + 2), col, -1)
+        cv2.putText(canvas, txt, (32, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1)
+    cv2.imwrite(str(path), canvas)
+
 
 def main():
-    print("="*70)
-    print("Challenge 3: Aligned Occupancy Grid Maps Generator")
-    print("="*70)
-    
-    # Define paths
-    base = Path("~/aici_challenge").expanduser()
-    gridmap_path = base / "gridmap"
-    output_path = base / "outputs" / "challenge3"
-    output_path.mkdir(parents=True, exist_ok=True)
-    
-    # Load bathroom map
-    print("\nLoading bathroom map...")
-    bathroom_pgm = gridmap_path / "bathroom" / "bathroom.pgm"
-    bathroom_yaml = gridmap_path / "bathroom" / "bathroom.yaml"
-    
-    # Try alternative names if not found
-    if not bathroom_yaml.exists():
-        bathroom_yaml = gridmap_path / "bathroom" / "room.yaml"
-    
-    bathroom_map = load_pgm_map(bathroom_pgm)
-    bathroom_config = load_yaml_config(bathroom_yaml)
-    print(f" Bathroom map loaded: {bathroom_map.shape}")
-    print(f"  Origin: {bathroom_config['origin'][:2]}")
-    print(f"  Resolution: {bathroom_config['resolution']} m/pixel")
-    
-    # Load office map
-    print("\nLoading office map...")
-    office_pgm = gridmap_path / "office" / "officeroom.pgm"
-    office_yaml = gridmap_path / "office" / "officeroom.yaml"
-    
-    # Try alternative names if not found
-    if not office_yaml.exists():
-        office_yaml = gridmap_path / "office" / "room.yaml"
-    
-    office_map = load_pgm_map(office_pgm)
-    office_config = load_yaml_config(office_yaml)
-    print(f"Office map loaded: {office_map.shape}")
-    print(f"  Origin: {office_config['origin'][:2]}")
-    print(f"  Resolution: {office_config['resolution']} m/pixel")
-    
-    # Compute alignment transform
-    print("\n" + "="*70)
-    print("Computing alignment transform:")
-    print("="*70)
-    translation_pixels, translation_meters = compute_alignment_transform(
-        bathroom_config, office_config
-    )
-    
-    # Create aligned visualization
-    print("\n" + "="*70)
-    print("Creating aligned visualization:")
-    print("="*70)
-    aligned_canvas = create_aligned_visualization(
-        bathroom_map, office_map, translation_pixels
-    )
-    
-    # Save outputs
-    print("\n" + "="*70)
-    print("Saving outputs:")
-    print("="*70)
-    
-    output_image = output_path / "aligned_occupancy_maps.png"
-    cv2.imwrite(str(output_image), aligned_canvas)
-    print(f"Saved aligned map: {output_image}")
-    
-    # Save transform
-    transform_data = save_transform(
-        translation_pixels, translation_meters,
-        bathroom_config, office_config, output_path
-    )
-    
-    print("\n" + "="*70)
-    print("Challenge 3 completed")
-    print("="*70)
-    print(f"\nTransform summary:")
-    print(f"Translation: {translation_meters[0]:.2f}m, {translation_meters[1]:.2f}m")
-    print(f"Pixels: {translation_pixels[0]:.1f}px, {translation_pixels[1]:.1f}px")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--name", required=True, help="Environment name used in output file names")
+    ap.add_argument("--map-a", required=True, help="YAML of the reference map (survey 1)")
+    ap.add_argument("--map-b", required=True, help="YAML of the map to align (survey 2)")
+    ap.add_argument("--out", default="results/challenge3")
+    ap.add_argument("--truth-a", help="Optional truth.json of map A, to report the error")
+    ap.add_argument("--truth-b", help="Optional truth.json of map B, to report the error")
+    args = ap.parse_args()
+
+    ga, gb = GridMap(args.map_a), GridMap(args.map_b)
+    A, B = wall_points(ga), wall_points(gb)
+    (theta0, s0, t0), (theta_r, s_r, _) = global_search(A, B)
+    theta, t = icp(A, B, theta0, t0)
+    T = np.array([[math.cos(theta), -math.sin(theta), t[0]],
+                  [math.sin(theta), math.cos(theta), t[1]], [0, 0, 1.0]])
+    q = fit_quality(A, B, theta, t, known_mask_lookup(ga))
+    origin_b_in_a = T @ np.array([gb.origin[0], gb.origin[1], 1.0])
+
+    result = {
+        "environment": args.name,
+        "convention": "T_A_B maps a point in map B's frame into map A's frame: p_A = T_A_B @ p_B",
+        "map_a": {"yaml": str(Path(args.map_a).name), "origin": ga.origin.tolist(), "resolution": ga.resolution},
+        "map_b": {"yaml": str(Path(args.map_b).name), "origin": gb.origin.tolist(), "resolution": gb.resolution},
+        "T_A_B": [[round(v, 6) for v in row] for row in T.tolist()],
+        "translation_m": [round(float(t[0]), 4), round(float(t[1]), 4)],
+        "rotation_deg": round(math.degrees(theta), 3),
+        "map_b_origin_in_map_a": {"x": round(float(origin_b_in_a[0]), 4), "y": round(float(origin_b_in_a[1]), 4),
+                                  "yaw_deg": round(math.degrees(theta + gb.origin[2]), 3)},
+        "fit": {**q, "global_score": round(float(s0), 3),
+                "best_score_more_than_10deg_away": round(float(s_r), 3),
+                "ambiguity_ratio": round(float(s_r / s0), 3)},
+    }
+    if args.truth_a and args.truth_b:
+        pa = json.loads(Path(args.truth_a).read_text())["frame_pose_in_slam_map"]
+        pb = json.loads(Path(args.truth_b).read_text())["frame_pose_in_slam_map"]
+        se2 = lambda p: np.array([[math.cos(p["yaw_rad"]), -math.sin(p["yaw_rad"]), p["x"]],
+                                  [math.sin(p["yaw_rad"]), math.cos(p["yaw_rad"]), p["y"]], [0, 0, 1.0]])
+        Tt = np.linalg.inv(se2(pa)) @ se2(pb)
+        yaw_t = math.atan2(Tt[1, 0], Tt[0, 0])
+        result["validation"] = {
+            "true_translation_m": [round(float(Tt[0, 2]), 4), round(float(Tt[1, 2]), 4)],
+            "true_rotation_deg": round(math.degrees(yaw_t), 3),
+            "translation_error_m": round(float(np.linalg.norm(Tt[:2, 2] - t)), 4),
+            "rotation_error_deg": round(abs((math.degrees(theta - yaw_t) + 180) % 360 - 180), 3),
+        }
+
+    out = Path(args.out)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / f"{args.name}_transform.json").write_text(json.dumps(result, indent=2))
+    (out / f"{args.name}_transform.yaml").write_text(yaml.safe_dump(result, sort_keys=False))
+    title = (f"{args.name}: rotation {math.degrees(theta):.2f} deg, "
+             f"translation ({t[0]:.2f}, {t[1]:.2f}) m, inliers {q['inlier_ratio']:.0%}")
+    render(ga, gb, T, out / f"{args.name}_aligned.png", title)
+    print(f"[DONE] {args.name}: rotation {math.degrees(theta):.2f} deg, translation ({t[0]:.3f}, {t[1]:.3f}) m, "
+          f"fit {q}, ambiguity {result['fit']['ambiguity_ratio']}")
+    if "validation" in result:
+        v = result["validation"]
+        print(f"       truth: rotation {v['true_rotation_deg']} deg, translation {v['true_translation_m']} m -> "
+              f"error {v['translation_error_m']} m, {v['rotation_error_deg']} deg")
+
 
 if __name__ == "__main__":
     main()

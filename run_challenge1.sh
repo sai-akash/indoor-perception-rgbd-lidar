@@ -16,7 +16,9 @@ MODEL=${3:-yolo26m.pt}
 OV_MODEL=${4:-yoloe-11l-seg-pf.pt}
 HERE=$(cd "$(dirname "$0")" && pwd)
 
+set +u  # ROS setup scripts read unset variables
 source /opt/ros/humble/setup.bash
+set -u
 export PYTHONPATH="$HERE/src:${PYTHONPATH:-}"
 
 for bag in "$DATA_DIR"/rosbags/*/; do

@@ -30,7 +30,7 @@ A complete robotics perception pipeline that processes RGB-D camera and LiDAR da
 
 **Completed Challenges:**
 - ✅ **Challenge 1:** 3D object detection projected onto occupancy grid maps
-- ✅ **Challenge 3:** Multi-environment map alignment
+- ✅ **Challenge 3:** Registration of two surveys of the same environment. Only one recording per environment was provided, so each was split into two partial surveys (see below)
 
 ### Target Objects
 ```
@@ -58,13 +58,22 @@ Bathtub | Chair | Couch | Shelf | Table | WC (Toilet)
   </tr>
 </table>
 
-### Challenge 3: Map Alignment
+### Challenge 3: Map Registration
 
-<p align="center">
-  <img src="outputs/challenge3/aligned_occupancy_maps.png" width="600px">
-  <br>
-  <i>Aligned bathroom (green) and office (blue) maps</i>
-</p>
+<table>
+  <tr>
+    <td align="center">
+      <b>Office</b><br>
+      <img src="results/challenge3/office_aligned.png" width="400px"><br>
+      <i>Rotation 101.6°, error 1.2 cm / 0.04°</i>
+    </td>
+    <td align="center">
+      <b>Bathroom</b><br>
+      <img src="results/challenge3/bathroom_aligned.png" width="400px"><br>
+      <i>Rotation −111.9°, error 1.3 cm / 0.13°</i>
+    </td>
+  </tr>
+</table>
 
 ---
 
@@ -203,10 +212,14 @@ python3 src/ch1.py --survey office --objects WORK_DIR/objects/office/objects.jso
     --map DATA_DIR/gridmap/office/officeroom.yaml --out results/challenge1
 ```
 
-### Challenge 3: Map Alignment
+### Challenge 3: Map Registration
 
 ```bash
-python3 src/ch3.py
+# Builds two partial survey maps per environment from the laser scans and registers them
+./run_challenge3.sh DATA_DIR
+
+# Or register any two map_server maps directly
+python3 src/ch3.py --name office --map-a survey1.yaml --map-b survey2.yaml --out results/challenge3
 ```
 
 ### Output Files
@@ -217,10 +230,10 @@ results/
     ├── <survey>_detections.png    # Oriented boxes on the provided map
     ├── <survey>_detections.yaml   # Class, pose, dimensions, footprint corners
     └── <survey>_detections.json   # Same content as the YAML
-outputs/
 └── challenge3/
-    ├── aligned_occupancy_maps.png
-    └── bathroom_office_alignment_transform.json
+    ├── <env>_transform.json / .yaml   # T_A_B, rotation, translation, fit quality, error vs truth
+    ├── <env>_aligned.png              # Survey 1 (green) and survey 2 (blue) in survey 1's frame
+    └── maps/<env>/survey{1,2}/        # The partial survey maps (PGM + YAML) and their truth.json
 ```
 
 ---
@@ -243,11 +256,18 @@ With `--allow-under-table`, the office also keeps 1 table, which overlaps the ch
 - ✅ **Each object records its source** (`yolo26m`, `yoloe-11l-seg-pf` or `lidar_shape_rule`) and its `lookalike_share`
 - ✅ **Frames verified against the maps**: laser scans land on the map walls (98.8 % bathroom, 83.8 % office)
 
-### Challenge 3: Alignment
+### Challenge 3: Registration
 
-- **Translation:** (-2.09m, -7.41m)
-- **Rotation:** 0° (maps pre-aligned)
-- **Overlap region:** Shared hallway visible
+The challenge describes two surveys per environment, but only one recording per environment was provided. Each recording was split in time into two partial surveys, and each part was mapped in its own frame, with the robot's first pose as origin, like a separate survey. Both parts come from one SLAM session, so the true transform is known and the error can be measured. The registration never reads it.
+
+| Environment | Survey 1 | Survey 2 | Found rotation | Translation error | Rotation error | Inliers |
+|---|---|---|---|---|---|---|
+| Office | 0–431 s (north part) | 581–991 s (south part), after a 2.5-minute recording pause | 101.62° | 1.2 cm | 0.04° | 84 % |
+| Bathroom | 0–146 s | 147–293 s | −111.89° | 1.3 cm | 0.13° | 97 % |
+
+Cross-check against the provided maps (1.5 cm resolution, built by a different mapper, in the SLAM frame): all four partial surveys register within 4 cm and 0.3°.
+
+The "truth" is the SLAM system's own estimate of where the two parts are, so these errors measure agreement with SLAM, not with a surveyed ground truth.
 
 ---
 
@@ -308,6 +328,13 @@ col = (x - origin_x) / resolution
 row = height - (y - origin_y) / resolution
 ```
 
+### Map registration (Challenge 3)
+
+1. **Walls as points:** the occupied cells of both maps become 2D points in metres, each in its own map frame.
+2. **Global search:** for every rotation of map B in 1° steps, its walls are rasterized at 5 cm and cross-correlated (FFT) with a smoothed wall image of map A. The correlation peak gives the best translation for that rotation. The best rotation is refined in 0.1° steps. No initial guess is needed.
+3. **ICP refinement:** each B wall point is matched to its nearest A wall point, the closest 80 % are kept, and the rigid transform is solved in closed form (SVD), with a shrinking match distance.
+4. **Quality:** the share of B wall points within 10 cm of an A wall, counted where map A observed space, plus the score of the best rotation more than 10° away. Each pair takes under 3 s.
+
 ### Class mapping
 
 | Target class | Source | Names |
@@ -345,11 +372,12 @@ The ZED camera is nearly blind to a glossy white tub: stereo matching needs text
 │   ├── bathtub_rule.py          # Stage 1b: bathtubs from the LiDAR
 │   ├── localize_objects.py      # Stage 2: multi-view fusion into oriented 3D boxes
 │   ├── ch1.py                   # Stage 3: draw on the map, write PNG/YAML/JSON
-│   └── ch3.py                   # Challenge 3 (see Known Limitations)
-├── results/
-│   └── challenge1/              # Final Challenge 1 results per survey
-└── outputs/
-    └── challenge3/
+│   ├── scan_map.py              # Challenge 3: occupancy grid from part of a bag's laser scans
+│   └── ch3.py                   # Challenge 3: map registration (rotation search + FFT correlation + ICP)
+├── run_challenge3.sh            # Challenge 3 pipeline
+└── results/
+    ├── challenge1/              # Final Challenge 1 results per survey
+    └── challenge3/              # Transforms, overlay images and partial survey maps
 ```
 
 ## 🎓 Key Learnings
@@ -432,14 +460,15 @@ Measured on the office survey (CPU):
 - **Data:** the challenge describes 2 surveys per environment, but only one survey per environment was available here
 
 ### Challenge 3
-- **No rotation:** Assumes maps share orientation (works for this dataset)
-- **2D alignment:** No vertical (Z-axis) consideration
+- **Self-made surveys:** the second survey of each environment was not provided, so both surveys come from one recording. Real separate surveys would also differ in furniture, people and SLAM drift
+- **2D rigid transform only:** no scale, no vertical offset
+- **Needs overlap:** the method relies on walls seen in both maps. The `ambiguity_ratio` in the output flags near-ties between different rotations
 
 ### Future Improvements
 
 - [ ] Fine-tune a detector on indoor furniture seen from a low viewpoint
 - [ ] Add instance segmentation for pixel-level boundaries
-- [ ] Implement ICP for full 6-DOF map alignment
+- [ ] Run the registration on real second surveys when available
 - [ ] Support multi-camera fusion
 - [ ] Add real-time processing mode
 
