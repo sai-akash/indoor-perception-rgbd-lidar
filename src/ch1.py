@@ -23,7 +23,6 @@ from common import GridMap
 
 COLORS = {"Chair": (0, 170, 0), "Couch": (200, 60, 0), "Table": (0, 140, 255), "WC": (200, 0, 200),
           "Bathtub": (220, 160, 0), "Shelf": (0, 90, 200)}
-SCALE = 2  # upsample the map so labels stay readable
 
 
 def cell_type(gm, col, row):
@@ -40,7 +39,10 @@ def main():
     ap.add_argument("--objects", required=True, help="objects.json from localize_objects.py")
     ap.add_argument("--map", required=True, help="Map YAML file (map_server format)")
     ap.add_argument("--out", default="results/challenge1", help="Results folder")
+    ap.add_argument("--scale", type=int, default=1,
+                    help="Integer upscaling of the map image (1 keeps the map's native pixels)")
     args = ap.parse_args()
+    SCALE = args.scale
 
     gm = GridMap(Path(args.map).expanduser())
     objects = json.loads(Path(args.objects).expanduser().read_text())["objects"]
@@ -48,7 +50,8 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
 
     canvas = cv2.cvtColor(gm.image, cv2.COLOR_GRAY2BGR)
-    canvas = cv2.resize(canvas, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_NEAREST)
+    if SCALE > 1:
+        canvas = cv2.resize(canvas, None, fx=SCALE, fy=SCALE, interpolation=cv2.INTER_NEAREST)
 
     records, where = [], {}
     for o in objects:
@@ -59,20 +62,18 @@ def main():
 
         color = COLORS.get(o["class"], (0, 0, 255))
         poly = np.round(px * SCALE).astype(np.int32)
-        overlay = canvas.copy()
-        cv2.fillPoly(overlay, [poly], color)
-        cv2.addWeighted(overlay, 0.25, canvas, 0.75, 0, canvas)
-        cv2.polylines(canvas, [poly], True, color, 2, cv2.LINE_AA)
+        # Outline only, with hard edges, so the map underneath stays untouched and sharp
+        cv2.polylines(canvas, [poly], True, color, 2, cv2.LINE_8)
         # Heading tick from the centre towards the box's length axis
         yaw = o["pose"]["yaw"]
         tip = np.array(o["pose"]["position"][:2]) + 0.5 * o["dimensions"]["length"] * np.array([np.cos(yaw), np.sin(yaw)])
         c0 = np.round(centre_px * SCALE).astype(int)
         c1 = np.round(gm.world_to_pixel(tip)[0] * SCALE).astype(int)
-        cv2.line(canvas, tuple(c0), tuple(c1), color, 1, cv2.LINE_AA)
+        cv2.line(canvas, tuple(c0), tuple(c1), color, 1, cv2.LINE_8)
         label = f"{o['class']} {o['id']}"
-        org = (int(poly[:, 0].min()), int(poly[:, 1].min()) - 4)
-        cv2.putText(canvas, label, org, cv2.FONT_HERSHEY_SIMPLEX, 0.45, (255, 255, 255), 3, cv2.LINE_AA)
-        cv2.putText(canvas, label, org, cv2.FONT_HERSHEY_SIMPLEX, 0.45, color, 1, cv2.LINE_AA)
+        org = (int(poly[:, 0].min()), max(10, int(poly[:, 1].min()) - 3))
+        cv2.putText(canvas, label, org, cv2.FONT_HERSHEY_SIMPLEX, 0.35, (255, 255, 255), 3, cv2.LINE_AA)
+        cv2.putText(canvas, label, org, cv2.FONT_HERSHEY_SIMPLEX, 0.35, color, 1, cv2.LINE_AA)
 
         records.append({
             "id": o["id"],
@@ -94,12 +95,12 @@ def main():
         })
 
     # Legend
-    y = 20
+    y = 14
     for cls in sorted({r["class"] for r in records}):
         n = sum(r["class"] == cls for r in records)
-        cv2.rectangle(canvas, (10, y - 12), (26, y + 2), COLORS.get(cls, (0, 0, 255)), -1)
-        cv2.putText(canvas, f"{cls} x{n}", (32, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 0, 0), 1, cv2.LINE_AA)
-        y += 22
+        cv2.rectangle(canvas, (6, y - 9), (17, y + 1), COLORS.get(cls, (0, 0, 255)), -1)
+        cv2.putText(canvas, f"{cls} x{n}", (22, y), cv2.FONT_HERSHEY_SIMPLEX, 0.4, (0, 0, 0), 1, cv2.LINE_AA)
+        y += 16
 
     doc = {
         "survey": args.survey,
