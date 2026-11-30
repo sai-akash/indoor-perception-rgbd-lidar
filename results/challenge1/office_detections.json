@@ -11,19 +11,21 @@
     "width_px": 567,
     "height_px": 1181
   },
-  "num_detections": 24,
+  "num_detections": 30,
   "detections": [
     {
       "id": 0,
       "class": "Chair",
-      "confidence": 0.922,
-      "num_observations": 294,
+      "source": "yolo26m",
+      "lookalike_share": 0.021,
+      "confidence": 0.906,
+      "num_observations": 329,
       "pose": {
         "frame": "map",
         "position": [
-          -2.463,
-          -4.121,
-          0.352
+          -2.466,
+          -4.106,
+          0.353
         ],
         "yaw_rad": -1.4056,
         "orientation_xyzw": [
@@ -34,44 +36,44 @@
         ]
       },
       "dimensions_m": {
-        "length": 0.263,
-        "width": 0.239,
-        "height": 0.703
+        "length": 0.294,
+        "width": 0.287,
+        "height": 0.706
       },
       "footprint_corners_map": [
         [
-          -2.324,
-          -4.231
+          -2.3,
+          -4.227
         ],
         [
-          -2.367,
-          -3.972
+          -2.349,
+          -3.937
         ],
         [
-          -2.602,
-          -4.011
+          -2.632,
+          -3.985
         ],
         [
-          -2.559,
-          -4.27
+          -2.583,
+          -4.275
         ]
       ],
       "footprint_corners_px": [
         [
-          109.7,
-          796.4
+          111.3,
+          796.1
         ],
         [
-          106.9,
-          779.1
+          108.1,
+          776.8
         ],
         [
-          91.2,
-          781.7
+          89.2,
+          780.0
         ],
         [
-          94.1,
-          799.0
+          92.5,
+          799.3
         ]
       ],
       "map_cell_at_centre": "free"
@@ -79,644 +81,16 @@
     {
       "id": 1,
       "class": "Chair",
-      "confidence": 0.879,
-      "num_observations": 151,
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.945,
+      "num_observations": 180,
       "pose": {
         "frame": "map",
         "position": [
-          0.375,
-          5.37,
-          0.422
-        ],
-        "yaw_rad": -0.7854,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          -0.3827,
-          0.9239
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.573,
-        "width": 0.445,
-        "height": 0.845
-      },
-      "footprint_corners_map": [
-        [
-          0.735,
-          5.325
-        ],
-        [
-          0.33,
-          5.73
-        ],
-        [
-          0.015,
-          5.415
-        ],
-        [
-          0.42,
-          5.01
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          313.7,
-          159.3
-        ],
-        [
-          286.7,
-          132.3
-        ],
-        [
-          265.7,
-          153.3
-        ],
-        [
-          292.7,
-          180.3
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 2,
-      "class": "Chair",
-      "confidence": 0.914,
-      "num_observations": 114,
-      "pose": {
-        "frame": "map",
-        "position": [
-          1.59,
-          0.3,
-          0.401
-        ],
-        "yaw_rad": -1.5708,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          -0.7071,
-          0.7071
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.51,
-        "width": 0.45,
-        "height": 0.803
-      },
-      "footprint_corners_map": [
-        [
-          1.815,
-          0.045
-        ],
-        [
-          1.815,
-          0.555
-        ],
-        [
-          1.365,
-          0.555
-        ],
-        [
-          1.365,
-          0.045
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          385.7,
-          511.3
-        ],
-        [
-          385.7,
-          477.3
-        ],
-        [
-          355.7,
-          477.3
-        ],
-        [
-          355.7,
-          511.3
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 3,
-      "class": "Chair",
-      "confidence": 0.947,
-      "num_observations": 89,
-      "pose": {
-        "frame": "map",
-        "position": [
-          -2.327,
-          -1.295,
-          0.4
-        ],
-        "yaw_rad": -0.661,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          -0.3245,
-          0.9459
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.689,
-        "width": 0.424,
-        "height": 0.801
-      },
-      "footprint_corners_map": [
-        [
-          -1.925,
-          -1.339
-        ],
-        [
-          -2.469,
-          -0.916
-        ],
-        [
-          -2.729,
-          -1.251
-        ],
-        [
-          -2.185,
-          -1.674
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          136.3,
-          603.6
-        ],
-        [
-          100.1,
-          575.4
-        ],
-        [
-          82.7,
-          597.7
-        ],
-        [
-          119.0,
-          625.9
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 4,
-      "class": "Chair",
-      "confidence": 0.904,
-      "num_observations": 113,
-      "pose": {
-        "frame": "map",
-        "position": [
-          3.3,
-          6.405,
-          0.44
-        ],
-        "yaw_rad": -1.5708,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          -0.7071,
-          0.7071
-        ]
-      },
-      "dimensions_m": {
-        "length": 1.0,
-        "width": 0.57,
-        "height": 0.881
-      },
-      "footprint_corners_map": [
-        [
-          3.585,
-          5.905
-        ],
-        [
-          3.585,
-          6.905
-        ],
-        [
-          3.015,
-          6.905
-        ],
-        [
-          3.015,
-          5.905
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          503.7,
-          120.7
-        ],
-        [
-          503.7,
-          54.0
-        ],
-        [
-          465.7,
-          54.0
-        ],
-        [
-          465.7,
-          120.7
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 5,
-      "class": "Chair",
-      "confidence": 0.91,
-      "num_observations": 95,
-      "pose": {
-        "frame": "map",
-        "position": [
-          0.751,
-          6.188,
-          0.393
-        ],
-        "yaw_rad": -1.046,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          -0.4995,
-          0.8663
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.734,
-        "width": 0.66,
-        "height": 0.786
-      },
-      "footprint_corners_map": [
-        [
-          1.22,
-          6.036
-        ],
-        [
-          0.853,
-          6.671
-        ],
-        [
-          0.282,
-          6.34
-        ],
-        [
-          0.649,
-          5.705
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          346.0,
-          111.9
-        ],
-        [
-          321.5,
-          69.6
-        ],
-        [
-          283.5,
-          91.7
-        ],
-        [
-          307.9,
-          134.0
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 6,
-      "class": "Chair",
-      "confidence": 0.794,
-      "num_observations": 103,
-      "pose": {
-        "frame": "map",
-        "position": [
-          -1.995,
-          -4.275,
-          0.319
-        ],
-        "yaw_rad": -0.838,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          -0.4068,
-          0.9135
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.522,
-        "width": 0.442,
-        "height": 0.638
-      },
-      "footprint_corners_map": [
-        [
-          -1.656,
-          -4.321
-        ],
-        [
-          -2.005,
-          -3.933
-        ],
-        [
-          -2.334,
-          -4.229
-        ],
-        [
-          -1.985,
-          -4.617
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          154.3,
-          802.4
-        ],
-        [
-          131.0,
-          776.5
-        ],
-        [
-          109.1,
-          796.3
-        ],
-        [
-          132.3,
-          822.1
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 7,
-      "class": "Chair",
-      "confidence": 0.922,
-      "num_observations": 61,
-      "pose": {
-        "frame": "map",
-        "position": [
-          -1.623,
-          -7.401,
-          0.371
-        ],
-        "yaw_rad": 1.1071,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          0.5257,
-          0.8507
-        ]
-      },
-      "dimensions_m": {
-        "length": 1.0,
-        "width": 0.59,
-        "height": 0.742
-      },
-      "footprint_corners_map": [
-        [
-          -1.663,
-          -6.822
-        ],
-        [
-          -2.11,
-          -7.716
-        ],
-        [
-          -1.583,
-          -7.98
-        ],
-        [
-          -1.136,
-          -7.086
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          153.8,
-          969.1
-        ],
-        [
-          124.0,
-          1028.7
-        ],
-        [
-          159.1,
-          1046.3
-        ],
-        [
-          188.9,
-          986.7
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 8,
-      "class": "Chair",
-      "confidence": 0.846,
-      "num_observations": 55,
-      "pose": {
-        "frame": "map",
-        "position": [
-          -0.355,
-          -1.976,
-          0.346
-        ],
-        "yaw_rad": 0.0454,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          0.0227,
-          0.9997
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.625,
-        "width": 0.346,
-        "height": 0.691
-      },
-      "footprint_corners_map": [
-        [
-          -0.051,
-          -1.789
-        ],
-        [
-          -0.675,
-          -1.817
-        ],
-        [
-          -0.659,
-          -2.163
-        ],
-        [
-          -0.035,
-          -2.135
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          261.3,
-          633.6
-        ],
-        [
-          219.7,
-          635.5
-        ],
-        [
-          220.7,
-          658.5
-        ],
-        [
-          262.3,
-          656.7
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 9,
-      "class": "Chair",
-      "confidence": 0.762,
-      "num_observations": 59,
-      "pose": {
-        "frame": "map",
-        "position": [
-          -0.588,
-          -3.426,
-          0.37
-        ],
-        "yaw_rad": -0.4636,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          -0.2298,
-          0.9732
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.362,
-        "width": 0.185,
-        "height": 0.74
-      },
-      "footprint_corners_map": [
-        [
-          -0.385,
-          -3.424
-        ],
-        [
-          -0.709,
-          -3.262
-        ],
-        [
-          -0.791,
-          -3.428
-        ],
-        [
-          -0.467,
-          -3.59
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          239.0,
-          742.6
-        ],
-        [
-          217.4,
-          731.8
-        ],
-        [
-          211.9,
-          742.9
-        ],
-        [
-          233.5,
-          753.7
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 10,
-      "class": "Chair",
-      "confidence": 0.864,
-      "num_observations": 48,
-      "pose": {
-        "frame": "map",
-        "position": [
-          -2.426,
-          -5.335,
-          0.353
-        ],
-        "yaw_rad": 0.04,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          0.02,
-          0.9998
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.824,
-        "width": 0.528,
-        "height": 0.706
-      },
-      "footprint_corners_map": [
-        [
-          -2.025,
-          -5.055
-        ],
-        [
-          -2.848,
-          -5.088
-        ],
-        [
-          -2.827,
-          -5.615
-        ],
-        [
-          -2.004,
-          -5.582
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          129.7,
-          851.3
-        ],
-        [
-          74.8,
-          853.5
-        ],
-        [
-          76.2,
-          888.7
-        ],
-        [
-          131.1,
-          886.5
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 11,
-      "class": "Chair",
-      "confidence": 0.929,
-      "num_observations": 34,
-      "pose": {
-        "frame": "map",
-        "position": [
-          0.42,
-          3.615,
-          0.433
+          0.293,
+          5.287,
+          0.418
         ],
         "yaw_rad": 0.7854,
         "orientation_xyzw": [
@@ -727,44 +101,694 @@
         ]
       },
       "dimensions_m": {
-        "length": 0.7,
-        "width": 0.403,
-        "height": 0.865
+        "length": 0.636,
+        "width": 0.573,
+        "height": 0.836
       },
       "footprint_corners_map": [
         [
-          0.525,
-          4.005
-        ],
-        [
-          0.03,
-          3.51
-        ],
-        [
           0.315,
-          3.225
+          5.714
         ],
         [
-          0.81,
-          3.72
+          -0.134,
+          5.265
+        ],
+        [
+          0.271,
+          4.86
+        ],
+        [
+          0.72,
+          5.309
         ]
       ],
       "footprint_corners_px": [
         [
-          299.7,
-          247.3
-        ],
-        [
-          266.7,
-          280.3
-        ],
-        [
           285.7,
-          299.3
+          133.4
         ],
         [
-          318.7,
-          266.3
+          255.7,
+          163.3
+        ],
+        [
+          282.7,
+          190.3
+        ],
+        [
+          312.7,
+          160.4
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 2,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.941,
+      "num_observations": 171,
+      "pose": {
+        "frame": "map",
+        "position": [
+          1.598,
+          0.142,
+          0.396
+        ],
+        "yaw_rad": -0.7854,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.3827,
+          0.9239
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.87,
+        "width": 0.382,
+        "height": 0.792
+      },
+      "footprint_corners_map": [
+        [
+          2.041,
+          -0.031
+        ],
+        [
+          1.425,
+          0.585
+        ],
+        [
+          1.155,
+          0.315
+        ],
+        [
+          1.771,
+          -0.301
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          400.7,
+          516.4
+        ],
+        [
+          359.7,
+          475.3
+        ],
+        [
+          341.7,
+          493.3
+        ],
+        [
+          382.7,
+          534.4
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 3,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.948,
+      "num_observations": 127,
+      "pose": {
+        "frame": "map",
+        "position": [
+          3.285,
+          6.405,
+          0.433
+        ],
+        "yaw_rad": -1.5708,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.7071,
+          0.7071
+        ]
+      },
+      "dimensions_m": {
+        "length": 1.0,
+        "width": 0.54,
+        "height": 0.867
+      },
+      "footprint_corners_map": [
+        [
+          3.555,
+          5.905
+        ],
+        [
+          3.555,
+          6.905
+        ],
+        [
+          3.015,
+          6.905
+        ],
+        [
+          3.015,
+          5.905
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          501.7,
+          120.7
+        ],
+        [
+          501.7,
+          54.0
+        ],
+        [
+          465.7,
+          54.0
+        ],
+        [
+          465.7,
+          120.7
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 4,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.957,
+      "num_observations": 94,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -2.333,
+          -1.29,
+          0.401
+        ],
+        "yaw_rad": -0.661,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.3245,
+          0.9459
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.674,
+        "width": 0.424,
+        "height": 0.802
+      },
+      "footprint_corners_map": [
+        [
+          -1.937,
+          -1.33
+        ],
+        [
+          -2.469,
+          -0.916
+        ],
+        [
+          -2.729,
+          -1.25
+        ],
+        [
+          -2.197,
+          -1.664
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          135.5,
+          603.0
+        ],
+        [
+          100.1,
+          575.4
+        ],
+        [
+          82.7,
+          597.7
+        ],
+        [
+          118.2,
+          625.3
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 5,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.019,
+      "confidence": 0.81,
+      "num_observations": 105,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -2.137,
+          -4.556,
+          0.331
+        ],
+        "yaw_rad": 1.4056,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.6464,
+          0.763
+        ]
+      },
+      "dimensions_m": {
+        "length": 1.0,
+        "width": 0.424,
+        "height": 0.662
+      },
+      "footprint_corners_map": [
+        [
+          -2.264,
+          -4.028
+        ],
+        [
+          -2.428,
+          -5.014
+        ],
+        [
+          -2.01,
+          -5.084
+        ],
+        [
+          -1.846,
+          -4.098
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          113.7,
+          782.9
+        ],
+        [
+          102.8,
+          848.6
+        ],
+        [
+          130.7,
+          853.3
+        ],
+        [
+          141.6,
+          787.5
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 6,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.923,
+      "num_observations": 76,
+      "pose": {
+        "frame": "map",
+        "position": [
+          0.417,
+          3.639,
+          0.408
+        ],
+        "yaw_rad": 0.49,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.2425,
+          0.9701
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.739,
+        "width": 0.434,
+        "height": 0.815
+      },
+      "footprint_corners_map": [
+        [
+          0.641,
+          4.004
+        ],
+        [
+          -0.011,
+          3.657
+        ],
+        [
+          0.193,
+          3.274
+        ],
+        [
+          0.845,
+          3.621
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          307.4,
+          247.4
+        ],
+        [
+          263.9,
+          270.5
+        ],
+        [
+          277.5,
+          296.1
+        ],
+        [
+          321.0,
+          272.9
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 7,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.344,
+      "confidence": 0.947,
+      "num_observations": 61,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -1.637,
+          -7.401,
+          0.372
+        ],
+        "yaw_rad": 1.1384,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.539,
+          0.8423
+        ]
+      },
+      "dimensions_m": {
+        "length": 1.0,
+        "width": 0.572,
+        "height": 0.743
+      },
+      "footprint_corners_map": [
+        [
+          -1.687,
+          -6.827
+        ],
+        [
+          -2.106,
+          -7.735
+        ],
+        [
+          -1.587,
+          -7.975
+        ],
+        [
+          -1.168,
+          -7.067
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          152.2,
+          969.5
+        ],
+        [
+          124.3,
+          1030.0
+        ],
+        [
+          158.9,
+          1046.0
+        ],
+        [
+          186.8,
+          985.5
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 8,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.926,
+      "num_observations": 30,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -2.086,
+          0.696,
+          0.38
+        ],
+        "yaw_rad": -0.0831,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.0416,
+          0.9991
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.767,
+        "width": 0.556,
+        "height": 0.76
+      },
+      "footprint_corners_map": [
+        [
+          -1.681,
+          0.941
+        ],
+        [
+          -2.445,
+          1.005
+        ],
+        [
+          -2.491,
+          0.451
+        ],
+        [
+          -1.727,
+          0.387
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          152.6,
+          451.6
+        ],
+        [
+          101.7,
+          447.3
+        ],
+        [
+          98.6,
+          484.3
+        ],
+        [
+          149.5,
+          488.5
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 9,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.786,
+      "num_observations": 37,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -0.218,
+          -2.007,
+          0.354
+        ],
+        "yaw_rad": -0.2235,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.1115,
+          0.9938
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.699,
+        "width": 0.503,
+        "height": 0.709
+      },
+      "footprint_corners_map": [
+        [
+          0.179,
+          -1.839
+        ],
+        [
+          -0.503,
+          -1.684
+        ],
+        [
+          -0.615,
+          -2.175
+        ],
+        [
+          0.067,
+          -2.33
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          276.6,
+          636.9
+        ],
+        [
+          231.1,
+          626.6
+        ],
+        [
+          223.7,
+          659.3
+        ],
+        [
+          269.1,
+          669.7
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 10,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.557,
+      "num_observations": 43,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -0.951,
+          4.936,
+          0.279
+        ],
+        "yaw_rad": -0.1419,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.0709,
+          0.9975
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.573,
+        "width": 0.288,
+        "height": 0.558
+      },
+      "footprint_corners_map": [
+        [
+          -0.647,
+          5.038
+        ],
+        [
+          -1.214,
+          5.119
+        ],
+        [
+          -1.255,
+          4.834
+        ],
+        [
+          -0.688,
+          4.753
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          221.5,
+          178.5
+        ],
+        [
+          183.7,
+          173.1
+        ],
+        [
+          181.0,
+          192.1
+        ],
+        [
+          218.8,
+          197.5
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 11,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.906,
+      "num_observations": 25,
+      "pose": {
+        "frame": "map",
+        "position": [
+          0.797,
+          6.218,
+          0.408
+        ],
+        "yaw_rad": 0.4324,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.2145,
+          0.9767
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.832,
+        "width": 0.794,
+        "height": 0.817
+      },
+      "footprint_corners_map": [
+        [
+          1.008,
+          6.753
+        ],
+        [
+          0.253,
+          6.404
+        ],
+        [
+          0.586,
+          5.683
+        ],
+        [
+          1.341,
+          6.032
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          331.9,
+          64.1
+        ],
+        [
+          281.5,
+          87.4
+        ],
+        [
+          303.7,
+          135.5
+        ],
+        [
+          354.1,
+          112.2
         ]
       ],
       "map_cell_at_centre": "free"
@@ -772,62 +796,64 @@
     {
       "id": 12,
       "class": "Chair",
-      "confidence": 0.916,
-      "num_observations": 30,
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.941,
+      "num_observations": 20,
       "pose": {
         "frame": "map",
         "position": [
-          -2.07,
-          0.735,
-          0.38
+          -0.558,
+          0.903,
+          0.406
         ],
-        "yaw_rad": 0.0,
+        "yaw_rad": -1.0769,
         "orientation_xyzw": [
           0.0,
           0.0,
-          0.0,
-          1.0
+          -0.5128,
+          0.8585
         ]
       },
       "dimensions_m": {
-        "length": 0.75,
-        "width": 0.6,
-        "height": 0.759
+        "length": 0.766,
+        "width": 0.37,
+        "height": 0.812
       },
       "footprint_corners_map": [
         [
-          -1.695,
-          1.035
+          -0.214,
+          0.653
         ],
         [
-          -2.445,
-          1.035
+          -0.577,
+          1.328
         ],
         [
-          -2.445,
-          0.435
+          -0.902,
+          1.153
         ],
         [
-          -1.695,
-          0.435
+          -0.539,
+          0.478
         ]
       ],
       "footprint_corners_px": [
         [
-          151.7,
-          445.3
+          250.4,
+          470.8
         ],
         [
-          101.7,
-          445.3
+          226.2,
+          425.8
         ],
         [
-          101.7,
-          485.3
+          204.5,
+          437.5
         ],
         [
-          151.7,
-          485.3
+          228.7,
+          482.5
         ]
       ],
       "map_cell_at_centre": "free"
@@ -835,62 +861,64 @@
     {
       "id": 13,
       "class": "Chair",
-      "confidence": 0.704,
-      "num_observations": 30,
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.9,
+      "num_observations": 23,
       "pose": {
         "frame": "map",
         "position": [
-          -0.068,
-          -3.468,
-          0.372
+          -1.215,
+          -2.775,
+          0.39
         ],
-        "yaw_rad": -0.4324,
+        "yaw_rad": -1.5708,
         "orientation_xyzw": [
           0.0,
           0.0,
-          -0.2145,
-          0.9767
+          -0.7071,
+          0.7071
         ]
       },
       "dimensions_m": {
-        "length": 0.559,
-        "width": 0.36,
-        "height": 0.743
+        "length": 1.0,
+        "width": 0.42,
+        "height": 0.78
       },
       "footprint_corners_map": [
         [
-          0.261,
-          -3.422
+          -1.005,
+          -3.275
         ],
         [
-          -0.246,
-          -3.187
+          -1.005,
+          -2.275
         ],
         [
-          -0.397,
-          -3.514
+          -1.425,
+          -2.275
         ],
         [
-          0.11,
-          -3.749
+          -1.425,
+          -3.275
         ]
       ],
       "footprint_corners_px": [
         [
-          282.1,
-          742.5
+          197.7,
+          732.7
         ],
         [
-          248.3,
-          726.8
+          197.7,
+          666.0
         ],
         [
-          238.2,
-          748.6
+          169.7,
+          666.0
         ],
         [
-          272.0,
-          764.3
+          169.7,
+          732.7
         ]
       ],
       "map_cell_at_centre": "free"
@@ -898,62 +926,64 @@
     {
       "id": 14,
       "class": "Chair",
-      "confidence": 0.63,
-      "num_observations": 32,
+      "source": "yolo26m",
+      "lookalike_share": 0.286,
+      "confidence": 0.629,
+      "num_observations": 21,
       "pose": {
         "frame": "map",
         "position": [
-          -0.496,
-          -5.059,
-          0.304
+          -0.228,
+          -5.088,
+          0.387
         ],
-        "yaw_rad": -1.0304,
+        "yaw_rad": 0.2709,
         "orientation_xyzw": [
           0.0,
           0.0,
-          -0.4927,
-          0.8702
+          0.1351,
+          0.9908
         ]
       },
       "dimensions_m": {
-        "length": 0.386,
-        "width": 0.159,
-        "height": 0.608
+        "length": 0.647,
+        "width": 0.56,
+        "height": 0.774
       },
       "footprint_corners_map": [
         [
-          -0.329,
-          -5.184
+          0.009,
+          -4.732
         ],
         [
-          -0.527,
-          -4.853
-        ],
-        [
-          -0.663,
-          -4.934
+          -0.615,
+          -4.905
         ],
         [
           -0.465,
-          -5.265
+          -5.444
+        ],
+        [
+          0.159,
+          -5.271
         ]
       ],
       "footprint_corners_px": [
         [
-          242.7,
-          859.9
+          265.3,
+          829.8
         ],
         [
-          229.5,
-          837.9
-        ],
-        [
-          220.5,
-          843.3
+          223.7,
+          841.3
         ],
         [
           233.7,
-          865.3
+          877.3
+        ],
+        [
+          275.3,
+          865.7
         ]
       ],
       "map_cell_at_centre": "free"
@@ -961,62 +991,64 @@
     {
       "id": 15,
       "class": "Chair",
-      "confidence": 0.876,
-      "num_observations": 19,
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.747,
+      "num_observations": 16,
       "pose": {
         "frame": "map",
         "position": [
-          -0.546,
-          0.879,
-          0.404
+          -2.743,
+          -5.31,
+          0.356
         ],
-        "yaw_rad": -1.0714,
+        "yaw_rad": -0.0831,
         "orientation_xyzw": [
           0.0,
           0.0,
-          -0.5105,
-          0.8599
+          -0.0416,
+          0.9991
         ]
       },
       "dimensions_m": {
-        "length": 0.713,
-        "width": 0.369,
-        "height": 0.808
+        "length": 0.879,
+        "width": 0.498,
+        "height": 0.712
       },
       "footprint_corners_map": [
         [
-          -0.213,
-          0.654
+          -2.284,
+          -5.098
         ],
         [
-          -0.555,
-          1.28
+          -3.16,
+          -5.025
         ],
         [
-          -0.879,
-          1.104
+          -3.202,
+          -5.522
         ],
         [
-          -0.537,
-          0.478
+          -2.326,
+          -5.595
         ]
       ],
       "footprint_corners_px": [
         [
-          250.5,
-          470.7
+          112.4,
+          854.2
         ],
         [
-          227.7,
-          429.0
+          54.0,
+          849.3
         ],
         [
-          206.1,
-          440.7
+          51.2,
+          882.5
         ],
         [
-          228.9,
-          482.5
+          109.6,
+          887.3
         ]
       ],
       "map_cell_at_centre": "free"
@@ -1024,62 +1056,64 @@
     {
       "id": 16,
       "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
       "confidence": 0.542,
-      "num_observations": 22,
+      "num_observations": 19,
       "pose": {
         "frame": "map",
         "position": [
-          -0.683,
-          3.462,
-          0.506
+          -0.555,
+          3.57,
+          0.299
         ],
-        "yaw_rad": -0.4869,
+        "yaw_rad": -1.5708,
         "orientation_xyzw": [
           0.0,
           0.0,
-          -0.2411,
-          0.9705
+          -0.7071,
+          0.7071
         ]
       },
       "dimensions_m": {
-        "length": 0.618,
-        "width": 0.59,
-        "height": 1.011
+        "length": 0.57,
+        "width": 0.54,
+        "height": 0.598
       },
       "footprint_corners_map": [
         [
-          -0.272,
-          3.578
+          -0.285,
+          3.285
         ],
         [
-          -0.818,
-          3.867
+          -0.285,
+          3.855
         ],
         [
-          -1.094,
-          3.346
+          -0.825,
+          3.855
         ],
         [
-          -0.548,
-          3.057
+          -0.825,
+          3.285
         ]
       ],
       "footprint_corners_px": [
         [
-          246.5,
-          275.8
+          245.7,
+          295.3
         ],
         [
-          210.1,
-          256.5
+          245.7,
+          257.3
         ],
         [
-          191.7,
-          291.3
+          209.7,
+          257.3
         ],
         [
-          228.1,
-          310.5
+          209.7,
+          295.3
         ]
       ],
       "map_cell_at_centre": "free"
@@ -1087,14 +1121,81 @@
     {
       "id": 17,
       "class": "Chair",
-      "confidence": 0.673,
-      "num_observations": 17,
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.919,
+      "num_observations": 9,
       "pose": {
         "frame": "map",
         "position": [
-          1.569,
-          6.438,
-          0.524
+          -1.004,
+          -2.124,
+          0.384
+        ],
+        "yaw_rad": 0.588,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.2898,
+          0.9571
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.309,
+        "width": 0.151,
+        "height": 0.768
+      },
+      "footprint_corners_map": [
+        [
+          -0.917,
+          -1.975
+        ],
+        [
+          -1.174,
+          -2.147
+        ],
+        [
+          -1.091,
+          -2.273
+        ],
+        [
+          -0.834,
+          -2.101
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          203.5,
+          646.0
+        ],
+        [
+          186.4,
+          657.5
+        ],
+        [
+          191.9,
+          665.9
+        ],
+        [
+          209.1,
+          654.4
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 18,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.847,
+      "num_observations": 8,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -0.787,
+          2.348,
+          0.409
         ],
         "yaw_rad": 0.3218,
         "orientation_xyzw": [
@@ -1105,107 +1206,44 @@
         ]
       },
       "dimensions_m": {
-        "length": 0.73,
-        "width": 0.693,
-        "height": 1.048
+        "length": 0.749,
+        "width": 0.455,
+        "height": 0.817
       },
       "footprint_corners_map": [
         [
-          1.806,
-          6.882
+          -0.504,
+          2.682
         ],
         [
-          1.113,
-          6.651
+          -1.214,
+          2.445
         ],
         [
-          1.332,
-          5.994
+          -1.07,
+          2.014
         ],
         [
-          2.025,
-          6.225
+          -0.36,
+          2.251
         ]
       ],
       "footprint_corners_px": [
         [
-          385.1,
-          55.5
+          231.1,
+          335.5
         ],
         [
-          338.9,
-          70.9
+          183.7,
+          351.3
         ],
         [
-          353.5,
-          114.7
+          193.3,
+          380.1
         ],
         [
-          399.7,
-          99.3
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 18,
-      "class": "Chair",
-      "confidence": 0.866,
-      "num_observations": 13,
-      "pose": {
-        "frame": "map",
-        "position": [
-          -1.123,
-          -2.331,
-          0.365
-        ],
-        "yaw_rad": 0.811,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          0.3945,
-          0.9189
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.897,
-        "width": 0.432,
-        "height": 0.73
-      },
-      "footprint_corners_map": [
-        [
-          -0.971,
-          -1.857
-        ],
-        [
-          -1.589,
-          -2.507
-        ],
-        [
-          -1.275,
-          -2.805
-        ],
-        [
-          -0.657,
-          -2.155
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          199.9,
-          638.1
-        ],
-        [
-          158.7,
-          681.5
-        ],
-        [
-          179.7,
-          701.3
-        ],
-        [
-          220.9,
-          658.0
+          240.7,
+          364.3
         ]
       ],
       "map_cell_at_centre": "free"
@@ -1213,14 +1251,666 @@
     {
       "id": 19,
       "class": "Chair",
-      "confidence": 0.69,
-      "num_observations": 11,
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.544,
+      "num_observations": 12,
       "pose": {
         "frame": "map",
         "position": [
-          0.664,
-          -1.053,
-          0.227
+          -0.068,
+          -3.523,
+          0.372
+        ],
+        "yaw_rad": -0.1853,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.0925,
+          0.9957
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.614,
+        "width": 0.35,
+        "height": 0.744
+      },
+      "footprint_corners_map": [
+        [
+          0.266,
+          -3.408
+        ],
+        [
+          -0.338,
+          -3.294
+        ],
+        [
+          -0.402,
+          -3.638
+        ],
+        [
+          0.202,
+          -3.752
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          282.4,
+          741.5
+        ],
+        [
+          242.1,
+          733.9
+        ],
+        [
+          237.9,
+          756.9
+        ],
+        [
+          278.1,
+          764.5
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 20,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.65,
+      "num_observations": 10,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -1.17,
+          6.759,
+          0.47
+        ],
+        "yaw_rad": -0.635,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.3122,
+          0.95
+        ]
+      },
+      "dimensions_m": {
+        "length": 1.0,
+        "width": 0.773,
+        "height": 0.94
+      },
+      "footprint_corners_map": [
+        [
+          -0.538,
+          6.774
+        ],
+        [
+          -1.343,
+          7.367
+        ],
+        [
+          -1.802,
+          6.744
+        ],
+        [
+          -0.997,
+          6.151
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          228.8,
+          62.7
+        ],
+        [
+          175.1,
+          23.2
+        ],
+        [
+          144.5,
+          64.7
+        ],
+        [
+          198.2,
+          104.3
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 21,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.429,
+      "confidence": 0.616,
+      "num_observations": 7,
+      "pose": {
+        "frame": "map",
+        "position": [
+          2.82,
+          4.77,
+          0.428
+        ],
+        "yaw_rad": 0.0,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.27,
+        "width": 0.15,
+        "height": 0.856
+      },
+      "footprint_corners_map": [
+        [
+          2.955,
+          4.845
+        ],
+        [
+          2.685,
+          4.845
+        ],
+        [
+          2.685,
+          4.695
+        ],
+        [
+          2.955,
+          4.695
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          461.7,
+          191.3
+        ],
+        [
+          443.7,
+          191.3
+        ],
+        [
+          443.7,
+          201.3
+        ],
+        [
+          461.7,
+          201.3
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 22,
+      "class": "Chair",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.423,
+      "num_observations": 5,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -0.616,
+          -3.391,
+          0.369
+        ],
+        "yaw_rad": -0.6202,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.3052,
+          0.9523
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.437,
+        "width": 0.239,
+        "height": 0.739
+      },
+      "footprint_corners_map": [
+        [
+          -0.369,
+          -3.421
+        ],
+        [
+          -0.724,
+          -3.167
+        ],
+        [
+          -0.863,
+          -3.361
+        ],
+        [
+          -0.508,
+          -3.615
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          240.1,
+          742.4
+        ],
+        [
+          216.4,
+          725.5
+        ],
+        [
+          207.1,
+          738.4
+        ],
+        [
+          230.8,
+          755.3
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 23,
+      "class": "Couch",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.825,
+      "num_observations": 20,
+      "pose": {
+        "frame": "map",
+        "position": [
+          3.139,
+          2.07,
+          0.427
+        ],
+        "yaw_rad": 0.6889,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.3377,
+          0.9413
+        ]
+      },
+      "dimensions_m": {
+        "length": 2.001,
+        "width": 1.5,
+        "height": 0.855
+      },
+      "footprint_corners_map": [
+        [
+          3.435,
+          3.285
+        ],
+        [
+          1.89,
+          2.013
+        ],
+        [
+          2.843,
+          0.855
+        ],
+        [
+          4.388,
+          2.127
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          493.7,
+          295.3
+        ],
+        [
+          390.7,
+          380.1
+        ],
+        [
+          454.2,
+          457.3
+        ],
+        [
+          557.2,
+          372.5
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 24,
+      "class": "Couch",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.616,
+      "num_observations": 22,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -2.826,
+          -3.115,
+          0.427
+        ],
+        "yaw_rad": -0.2187,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.1091,
+          0.994
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.862,
+        "width": 0.342,
+        "height": 0.854
+      },
+      "footprint_corners_map": [
+        [
+          -2.368,
+          -3.042
+        ],
+        [
+          -3.21,
+          -2.855
+        ],
+        [
+          -3.284,
+          -3.188
+        ],
+        [
+          -2.442,
+          -3.375
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          106.8,
+          717.1
+        ],
+        [
+          50.7,
+          704.7
+        ],
+        [
+          45.7,
+          726.9
+        ],
+        [
+          101.9,
+          739.3
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 25,
+      "class": "Shelf",
+      "source": "yoloe-11l-seg-pf",
+      "lookalike_share": 0.0,
+      "confidence": 0.846,
+      "num_observations": 38,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -1.228,
+          -9.504,
+          0.816
+        ],
+        "yaw_rad": -0.0227,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.0114,
+          0.9999
+        ]
+      },
+      "dimensions_m": {
+        "length": 1.35,
+        "width": 0.253,
+        "height": 1.631
+      },
+      "footprint_corners_map": [
+        [
+          -0.55,
+          -9.393
+        ],
+        [
+          -1.9,
+          -9.362
+        ],
+        [
+          -1.906,
+          -9.615
+        ],
+        [
+          -0.556,
+          -9.646
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          228.0,
+          1140.5
+        ],
+        [
+          138.0,
+          1138.5
+        ],
+        [
+          137.6,
+          1155.3
+        ],
+        [
+          227.6,
+          1157.4
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 26,
+      "class": "Shelf",
+      "source": "yoloe-11l-seg-pf",
+      "lookalike_share": 0.0,
+      "confidence": 0.706,
+      "num_observations": 53,
+      "pose": {
+        "frame": "map",
+        "position": [
+          0.462,
+          -1.074,
+          0.67
+        ],
+        "yaw_rad": -0.0526,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          -0.0263,
+          0.9997
+        ]
+      },
+      "dimensions_m": {
+        "length": 1.632,
+        "width": 0.336,
+        "height": 1.34
+      },
+      "footprint_corners_map": [
+        [
+          1.286,
+          -0.949
+        ],
+        [
+          -0.344,
+          -0.863
+        ],
+        [
+          -0.362,
+          -1.199
+        ],
+        [
+          1.268,
+          -1.285
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          350.4,
+          577.6
+        ],
+        [
+          241.7,
+          571.9
+        ],
+        [
+          240.5,
+          594.3
+        ],
+        [
+          349.2,
+          600.0
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 27,
+      "class": "Shelf",
+      "source": "yoloe-11l-seg-pf",
+      "lookalike_share": 0.0,
+      "confidence": 0.798,
+      "num_observations": 10,
+      "pose": {
+        "frame": "map",
+        "position": [
+          0.752,
+          -7.98,
+          0.799
+        ],
+        "yaw_rad": 1.4289,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.6552,
+          0.7555
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.305,
+        "width": 0.25,
+        "height": 1.598
+      },
+      "footprint_corners_map": [
+        [
+          0.65,
+          -7.811
+        ],
+        [
+          0.607,
+          -8.113
+        ],
+        [
+          0.854,
+          -8.149
+        ],
+        [
+          0.897,
+          -7.847
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          308.0,
+          1035.1
+        ],
+        [
+          305.1,
+          1055.2
+        ],
+        [
+          321.6,
+          1057.6
+        ],
+        [
+          324.5,
+          1037.5
+        ]
+      ],
+      "map_cell_at_centre": "occupied"
+    },
+    {
+      "id": 28,
+      "class": "Shelf",
+      "source": "yoloe-11l-seg-pf",
+      "lookalike_share": 0.0,
+      "confidence": 0.56,
+      "num_observations": 13,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -3.01,
+          1.464,
+          0.825
+        ],
+        "yaw_rad": 1.2925,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.6022,
+          0.7983
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.606,
+        "width": 0.21,
+        "height": 1.651
+      },
+      "footprint_corners_map": [
+        [
+          -3.028,
+          1.784
+        ],
+        [
+          -3.194,
+          1.202
+        ],
+        [
+          -2.992,
+          1.144
+        ],
+        [
+          -2.826,
+          1.726
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          62.8,
+          395.4
+        ],
+        [
+          51.7,
+          434.2
+        ],
+        [
+          65.2,
+          438.1
+        ],
+        [
+          76.3,
+          399.3
+        ]
+      ],
+      "map_cell_at_centre": "occupied"
+    },
+    {
+      "id": 29,
+      "class": "Shelf",
+      "source": "yoloe-11l-seg-pf",
+      "lookalike_share": 0.0,
+      "confidence": 0.301,
+      "num_observations": 7,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -0.723,
+          -1.046,
+          0.885
         ],
         "yaw_rad": 0.0831,
         "orientation_xyzw": [
@@ -1231,296 +1921,44 @@
         ]
       },
       "dimensions_m": {
-        "length": 0.399,
-        "width": 0.189,
-        "height": 0.453
+        "length": 0.672,
+        "width": 0.311,
+        "height": 1.77
       },
       "footprint_corners_map": [
         [
-          0.855,
-          -0.942
+          -0.401,
+          -0.863
         ],
         [
-          0.457,
-          -0.975
+          -1.071,
+          -0.919
         ],
         [
-          0.473,
-          -1.164
+          -1.045,
+          -1.229
         ],
         [
-          0.871,
-          -1.131
+          -0.375,
+          -1.173
         ]
       ],
       "footprint_corners_px": [
         [
-          321.7,
-          577.1
+          237.9,
+          571.9
         ],
         [
-          295.1,
-          579.3
+          193.3,
+          575.6
         ],
         [
-          296.2,
-          591.9
+          195.0,
+          596.3
         ],
         [
-          322.7,
-          589.7
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 20,
-      "class": "Chair",
-      "confidence": 0.803,
-      "num_observations": 6,
-      "pose": {
-        "frame": "map",
-        "position": [
-          -0.808,
-          2.482,
-          0.413
-        ],
-        "yaw_rad": -0.4398,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          -0.2182,
-          0.9759
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.706,
-        "width": 0.442,
-        "height": 0.826
-      },
-      "footprint_corners_map": [
-        [
-          -0.394,
-          2.532
-        ],
-        [
-          -1.033,
-          2.832
-        ],
-        [
-          -1.222,
-          2.432
-        ],
-        [
-          -0.583,
-          2.132
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          238.4,
-          345.5
-        ],
-        [
-          195.8,
-          325.5
-        ],
-        [
-          183.2,
-          352.2
-        ],
-        [
-          225.8,
-          372.2
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 21,
-      "class": "Chair",
-      "confidence": 0.593,
-      "num_observations": 7,
-      "pose": {
-        "frame": "map",
-        "position": [
-          0.616,
-          -1.898,
-          0.345
-        ],
-        "yaw_rad": -0.3709,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          -0.1844,
-          0.9829
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.668,
-        "width": 0.421,
-        "height": 0.691
-      },
-      "footprint_corners_map": [
-        [
-          1.004,
-          -1.823
-        ],
-        [
-          0.381,
-          -1.581
-        ],
-        [
-          0.228,
-          -1.973
-        ],
-        [
-          0.851,
-          -2.215
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          331.6,
-          635.9
-        ],
-        [
-          290.1,
-          619.7
-        ],
-        [
-          279.9,
-          645.9
-        ],
-        [
-          321.4,
-          662.0
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 22,
-      "class": "Couch",
-      "confidence": 0.577,
-      "num_observations": 27,
-      "pose": {
-        "frame": "map",
-        "position": [
-          -2.958,
-          -3.182,
-          0.378
-        ],
-        "yaw_rad": 0.3514,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          0.1748,
-          0.9846
-        ]
-      },
-      "dimensions_m": {
-        "length": 0.99,
-        "width": 0.624,
-        "height": 0.755
-      },
-      "footprint_corners_map": [
-        [
-          -2.601,
-          -2.719
-        ],
-        [
-          -3.53,
-          -3.059
-        ],
-        [
-          -3.315,
-          -3.645
-        ],
-        [
-          -2.386,
-          -3.305
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          91.3,
-          695.6
-        ],
-        [
-          29.3,
-          718.3
-        ],
-        [
-          43.7,
-          757.3
-        ],
-        [
-          105.6,
-          734.7
-        ]
-      ],
-      "map_cell_at_centre": "free"
-    },
-    {
-      "id": 23,
-      "class": "Couch",
-      "confidence": 0.819,
-      "num_observations": 15,
-      "pose": {
-        "frame": "map",
-        "position": [
-          3.096,
-          2.022,
-          0.424
-        ],
-        "yaw_rad": 0.6435,
-        "orientation_xyzw": [
-          0.0,
-          0.0,
-          0.3162,
-          0.9487
-        ]
-      },
-      "dimensions_m": {
-        "length": 1.95,
-        "width": 1.47,
-        "height": 0.847
-      },
-      "footprint_corners_map": [
-        [
-          3.435,
-          3.195
-        ],
-        [
-          1.875,
-          2.025
-        ],
-        [
-          2.757,
-          0.849
-        ],
-        [
-          4.317,
-          2.019
-        ]
-      ],
-      "footprint_corners_px": [
-        [
-          493.7,
-          301.3
-        ],
-        [
-          389.7,
-          379.3
-        ],
-        [
-          448.5,
-          457.7
-        ],
-        [
-          552.5,
-          379.7
+          239.7,
+          592.5
         ]
       ],
       "map_cell_at_centre": "free"

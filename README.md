@@ -4,7 +4,7 @@
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![ROS2 Humble](https://img.shields.io/badge/ROS2-Humble-brightgreen.svg)](https://docs.ros.org/en/humble/)
-[![YOLOv8](https://img.shields.io/badge/YOLOv8-Ultralytics-orange.svg)](https://github.com/ultralytics/ultralytics)
+[![YOLO26](https://img.shields.io/badge/YOLO26%20%2B%20YOLOE-Ultralytics-orange.svg)](https://github.com/ultralytics/ultralytics)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 ---
@@ -48,12 +48,12 @@ Bathtub | Chair | Couch | Shelf | Table | WC (Toilet)
     <td align="center">
       <b>Bathroom</b><br>
       <img src="results/challenge1/bathroom_detections.png" width="400px"><br>
-      <i>1 object (WC)</i>
+      <i>3 objects (Bathtub, Shelf, WC)</i>
     </td>
     <td align="center">
       <b>Office</b><br>
       <img src="results/challenge1/office_detections.png" width="400px"><br>
-      <i>24 objects (22 chairs, 2 couches)</i>
+      <i>30 objects (23 chairs, 2 couches, 5 shelves)</i>
     </td>
   </tr>
 </table>
@@ -71,8 +71,13 @@ Bathtub | Chair | Couch | Shelf | Table | WC (Toilet)
 ## ✨ Features
 
 ### 🔍 Computer Vision
-- **YOLOv8** (COCO) object detection, mapped directly to the target classes
+- **YOLO26** (COCO) for Chair, Couch, Table and WC
+- **YOLOE prompt-free** (open vocabulary, ~4.6k names) for Bathtub and Shelf, which COCO lacks
+- **Lookalike flags**: boxes the open-vocabulary model calls "tripod", "easel" etc. are recorded per object
 - **Cross-class NMS** per image
+
+### 📡 LiDAR
+- **Geometric bathtub rule** on the accumulated Livox point clouds: a long panel that is solid to the floor, with a rim at 0.4–0.7 m, nothing above it, and a wall behind a basin
 
 ### 📐 3D Perception
 - **Correct decoding** of ROS `compressedDepth` (32FC1, quantized inverse depth)
@@ -111,7 +116,8 @@ graph LR
 | Stage | Input | Output | Key Technology |
 |-------|-------|--------|----------------|
 | **0. Data Extraction** | ROS2 .db3 files | Synced RGB, depth (m), camera pose in `map` | rosbag2, TF interpolation |
-| **1. Detection** | RGB images | 2D bounding boxes | YOLOv8 |
+| **1. Detection** | RGB images | 2D bounding boxes | YOLO26 + YOLOE |
+| **1b. Bathtub rule** | LiDAR clouds + map | Bathtub boxes | Height profile per 5 cm cell |
 | **2. 3D Localization** | 2D boxes + depth + pose | Oriented 3D boxes in `map` | Pinhole model, multi-view fusion, `minAreaRect` |
 | **3. Visualization** | 3D boxes + provided maps | Final PNG + YAML + JSON | Map-server pixel conversion |
 
@@ -142,8 +148,8 @@ sudo apt install ros-humble-rosbag2-py \
                  ros-humble-sensor-msgs-py \
                  ros-humble-cv-bridge
 
-# Download YOLOv8 model (automatic on first run)
-python3 -c "from ultralytics import YOLO; YOLO('yolov8m.pt')"
+# Models are downloaded automatically on first run:
+#   yolo26m.pt (COCO) and yoloe-11l-seg-pf.pt (prompt-free, no CLIP install needed)
 ```
 
 ### Dependencies
@@ -153,7 +159,7 @@ numpy>=1.21.0          # Numerical computing
 opencv-python>=4.5.0   # Computer vision
 pyyaml>=5.4.0         # Configuration files
 tqdm>=4.62.0          # Progress bars
-ultralytics>=8.0.0    # YOLOv8
+ultralytics>=8.4.0    # YOLO26 and YOLOE
 scipy>=1.8.0          # Rotations, TF interpolation
 ```
 
@@ -168,7 +174,7 @@ Run the complete pipeline with a single command:
 ```bash
 # DATA_DIR holds rosbags/<survey>/ and gridmap/<survey>/<map>.yaml
 # WORK_DIR receives the extracted frames (a few GB)
-./run_challenge1.sh DATA_DIR WORK_DIR yolov8m.pt
+./run_challenge1.sh DATA_DIR WORK_DIR            # yolo26m.pt + yoloe-11l-seg-pf.pt
 ```
 
 ### Manual Execution
@@ -179,12 +185,18 @@ Run stages individually for development and debugging (after `source /opt/ros/hu
 # Stage 0: Extract synced RGB + depth + camera pose in the map frame
 python3 src/read_rosbag.py --bag DATA_DIR/rosbags/office --out WORK_DIR/frames/office
 
-# Stage 1: Detect objects with YOLOv8
-python3 src/det_sample.py --input WORK_DIR/frames/office --out WORK_DIR/detections/office --model yolov8m.pt
+# Stage 1: Detect objects (YOLO26 for COCO classes, YOLOE for Bathtub/Shelf)
+python3 src/det_sample.py --input WORK_DIR/frames/office --out WORK_DIR/detections/office \
+    --model yolo26m.pt --open-vocab yoloe-11l-seg-pf.pt
+
+# Stage 1b: Bathtubs from the LiDAR
+python3 src/bathtub_rule.py --bag DATA_DIR/rosbags/office \
+    --map DATA_DIR/gridmap/office/officeroom.yaml --out WORK_DIR/bathtubs/office
 
 # Stage 2: Fuse detections into oriented 3D objects
 python3 src/localize_objects.py --frames WORK_DIR/frames/office \
-    --detections WORK_DIR/detections/office/detections.json --out WORK_DIR/objects/office
+    --detections WORK_DIR/detections/office/detections.json --map DATA_DIR/gridmap/office/officeroom.yaml \
+    --extra-objects WORK_DIR/bathtubs/office/bathtubs.json --out WORK_DIR/objects/office
 
 # Stage 3: Draw on the provided map and write the results
 python3 src/ch1.py --survey office --objects WORK_DIR/objects/office/objects.json \
@@ -219,16 +231,16 @@ outputs/
 
 | Survey | Objects | Classes | 3D observations used |
 |--------|---------|---------|----------------------|
-| **Bathroom** | 1 | WC (1) | 115 |
-| **Office** | 24 | Chair (22), Couch (2) | 1656 |
+| **Bathroom** | 3 | Bathtub (1, LiDAR rule), Shelf (1), WC (1) | 143 |
+| **Office** | 30 | Chair (23), Couch (2), Shelf (5) | 1751 |
 
-With `--allow-under-table`, the office also keeps its 2 tables, which overlap the chairs pushed under them.
+With `--allow-under-table`, the office also keeps 1 table, which overlaps the chairs pushed under it. YOLO26 detects tables less often than YOLOv8m did (20 boxes against 40), so only one table gathers enough sightings.
 
 ### Quality checks
 
 - ✅ **No overlapping boxes**: the largest pairwise footprint overlap is below 0.0001 m²
-- ✅ **Every object centre lies in free map space**: no filtering by cell type is applied, so this is a real check
-- ✅ **Plausible sizes**: the typical chair footprint is 0.68 × 0.44 m
+- ✅ **Object centres in explored space**: 30 of 33 centres lie in free cells. Two shelves sit on occupied cells along walls, and the bathtub's centre lies in its basin, which the map marks unknown. No filtering by cell type is applied
+- ✅ **Each object records its source** (`yolo26m`, `yoloe-11l-seg-pf` or `lidar_shape_rule`) and its `lookalike_share`
 - ✅ **Frames verified against the maps**: laser scans land on the map walls (98.8 % bathroom, 83.8 % office)
 
 ### Challenge 3: Alignment
@@ -298,14 +310,26 @@ row = height - (y - origin_y) / resolution
 
 ### Class mapping
 
-| COCO class | Target class |
-|---|---|
-| `chair` | Chair |
-| `couch` | Couch |
-| `dining table` | Table |
-| `toilet` | WC |
+| Target class | Source | Names |
+|---|---|---|
+| Chair | YOLO26 (COCO) | `chair` |
+| Couch | YOLO26 (COCO) | `couch` |
+| Table | YOLO26 (COCO) | `dining table` |
+| WC | YOLO26 (COCO) | `toilet` |
+| Bathtub | YOLOE + LiDAR rule | `bath`, `tub`, `jacuzzi` |
+| Shelf | YOLOE | `shelf`, `bookshelf`, `bookcase`, `shelve` |
 
-COCO has no bathtub or shelf class, so these are not detected. Earlier versions guessed them from `book`, `bed` or `sink` boxes, which produced false objects.
+### Why two detectors
+
+COCO has no bathtub, shelf or tripod class. A COCO model can only answer "chair" or "nothing" for a camera tripod, and its splayed legs drive the "chair" answer: hiding the legs dropped YOLOv8m's chair score from 0.71 to 0.01. YOLO26 no longer calls this tripod a chair, and finds more real chairs than YOLOv8m at the same speed.
+
+YOLOE's prompt-free model has a vocabulary of ~4.6k names, including bathtub and shelf. It is not used for the COCO classes: it missed the wall-hung WC that YOLO26 found in 121 frames.
+
+YOLOE also names lookalikes such as "tripod" or "easel". Using that to drop chair boxes was tested and rejected: on the office survey, it removed about 12 real white chairs with thin metal legs for 5 real stands. The label is kept per object as `lookalike_share`, and `--veto-share` can drop objects by it.
+
+### Bathtub rule (LiDAR)
+
+The ZED camera is nearly blind to a glossy white tub: stereo matching needs texture, and the bathroom tub panel got ~100× fewer depth points than a plain wall. The Livox LiDAR (21.5 cm above the floor, −7° to +52° elevation) does not need texture. `src/bathtub_rule.py` accumulates all its points in the map frame and marks 5 cm cells that are solid down to the floor, with a top between 0.4 and 0.7 m and almost nothing above 0.75 m. A tub is a continuous run of such cells at least 1.2 m long, with a wall found 0.5–1.0 m behind it. The basin between panel and wall completes the oriented box.
 
 ---
 
@@ -317,7 +341,8 @@ COCO has no bathtub or shelf class, so these are not detected. Earlier versions 
 ├── src/
 │   ├── common.py                # Bag reading, TF buffer, depth decoding, map coordinates
 │   ├── read_rosbag.py           # Stage 0: synced RGB + depth + camera pose
-│   ├── det_sample.py            # Stage 1: YOLOv8 detection
+│   ├── det_sample.py            # Stage 1: YOLO26 + YOLOE detection
+│   ├── bathtub_rule.py          # Stage 1b: bathtubs from the LiDAR
 │   ├── localize_objects.py      # Stage 2: multi-view fusion into oriented 3D boxes
 │   ├── ch1.py                   # Stage 3: draw on the map, write PNG/YAML/JSON
 │   └── ch3.py                   # Challenge 3 (see Known Limitations)
@@ -353,18 +378,18 @@ COCO has no bathtub or shelf class, so these are not detected. Earlier versions 
 
 ## 🛠️ Design Decisions
 
-### Why YOLOv8 Medium?
+### Why YOLO26 Medium?
 
-**Trade-off Analysis:**
+Measured on the office survey (CPU):
 
-| Model | mAP | Speed | Memory | Decision |
-|-------|-----|-------|--------|----------|
-| Nano | 37.3 | 1.5ms | 6MB | ❌ Too inaccurate |
-| Small | 44.9 | 2.5ms | 21MB | ⚠️ Good for real-time |
-| **Medium** | **50.2** | **4.5ms** | **50MB** | ✅ **Selected** |
-| Large | 52.9 | 6.5ms | 88MB | ⚠️ Diminishing returns |
+| Model | Tripod called a chair (of 25 frames) | Clear real chairs found (of 150) | s/image |
+|---|---|---|---|
+| YOLOv8n | 8 | 93 | 0.04 |
+| YOLOv8m | 25 | 150* | 0.20 |
+| YOLO11m | 4 | 147 | 0.19 |
+| **YOLO26m** | **0** | **148** | **0.20** |
 
-**Rationale:** Best balance of accuracy and speed for indoor furniture
+\* The 150 chairs were picked from YOLOv8m's own confident boxes, which favours it.
 
 ### Why Separate Files?
 
@@ -394,7 +419,9 @@ COCO has no bathtub or shelf class, so these are not detected. Earlier versions 
 ## ⚠️ Known Limitations
 
 ### Detection
-- **Bathtub and Shelf:** COCO has no such classes, so they are not detected
+- **Stands as chairs:** a drum hi-hat stand and an exercise bike are still mapped as chairs in the office. The lookalike veto is off by default because it removed more real chairs than stands
+- **Bathtub seen only through a doorway:** the office survey glimpses a tub ~3.2 m away in a room it never enters. The LiDAR sees only ~0.4 m of its panel, below the rule's 1.2 m minimum, so it is not mapped
+- **Bathtub rule thresholds** were tuned on these two surveys only
 - **Tables:** with the strict no-overlap rule, tables surrounded by chairs are dropped. Use `--allow-under-table` to keep them
 - **Long couch against a window:** the right-hand office couch box is wider than the real couch, because the window and wall behind it are hard to separate from it
 - **Occlusion and range:** depth is trusted only up to 3.5 m, so objects seen only from far away are missed
@@ -410,7 +437,7 @@ COCO has no bathtub or shelf class, so these are not detected. Earlier versions 
 
 ### Future Improvements
 
-- [ ] Fine-tune YOLOv8 on custom indoor furniture dataset
+- [ ] Fine-tune a detector on indoor furniture seen from a low viewpoint
 - [ ] Add instance segmentation for pixel-level boundaries
 - [ ] Implement ICP for full 6-DOF map alignment
 - [ ] Support multi-camera fusion

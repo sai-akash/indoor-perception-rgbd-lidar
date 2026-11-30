@@ -21,7 +21,8 @@ import yaml
 
 from common import GridMap
 
-COLORS = {"Chair": (0, 170, 0), "Couch": (200, 60, 0), "Table": (0, 140, 255), "WC": (200, 0, 200)}
+COLORS = {"Chair": (0, 170, 0), "Couch": (200, 60, 0), "Table": (0, 140, 255), "WC": (200, 0, 200),
+          "Bathtub": (220, 160, 0), "Shelf": (0, 90, 200)}
 SCALE = 2  # upsample the map so labels stay readable
 
 
@@ -76,6 +77,8 @@ def main():
         records.append({
             "id": o["id"],
             "class": o["class"],
+            "source": o.get("source", "unknown"),
+            "lookalike_share": o.get("lookalike_share"),
             "confidence": o["confidence"],
             "num_observations": o["num_observations"],
             "pose": {

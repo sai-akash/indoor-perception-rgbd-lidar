@@ -28,6 +28,16 @@ Across frames:
      pushed under a table overlap it heavily and have more sightings.
      --allow-under-table keeps both by permitting Chair/Table overlaps only.
 
+Objects from other sources, such as bathtubs from bathtub_rule.py, can be
+added with --extra-objects. They are fixed: they take part in the overlap
+check first, and a same-class detection that overlaps one is dropped.
+
+Every object records its "source": the detector of most of its sightings,
+or the rule that produced it, and "lookalike_share": the share of its
+sightings that the open-vocabulary model called a known lookalike such as
+"tripod". --veto-share drops objects at or above that share (off by default,
+because on the office survey it removed real white chairs).
+
 Writes objects.json in the output folder.
 """
 
@@ -49,6 +59,8 @@ CLASS_PARAMS = {
     "WC":    {"extent": 0.7, "radius": 0.5,  "max_size": 0.9},
     "Table": {"extent": 1.5, "radius": 0.9,  "max_size": 3.0},
     "Couch": {"extent": 1.0, "radius": 1.2,  "max_size": 2.5},
+    "Bathtub": {"extent": 0.9, "radius": 1.0, "max_size": 2.2},
+    "Shelf": {"extent": 0.5, "radius": 0.6,  "max_size": 2.5},
 }
 
 MIN_RANGE, MAX_RANGE = 0.3, 3.5        # trusted depth range (m); ZED error grows with range squared
@@ -102,7 +114,8 @@ def observe(det, depth, K, T_map_cam, width, grid=None):
         return None
     if len(pm) > 600:
         pm = pm[np.random.default_rng(0).choice(len(pm), 600, replace=False)]
-    return {"class": det["class"], "confidence": det["confidence"],
+    return {"class": det["class"], "confidence": det["confidence"], "source": det.get("source", "unknown"),
+            "lookalike": (det.get("lookalike") or [None])[0],
             "center": np.median(pm[:, :2], axis=0), "points": pm, "range": float(front)}
 
 
@@ -165,8 +178,11 @@ def fit_box(members, cls):
     z = np.concatenate([o["points"][:, 2] for o in members])
     height = float(np.percentile(z, 95))
     confs = sorted((o["confidence"] for o in members), reverse=True)
+    sources = [o["source"] for o in members]
     return {
         "class": cls,
+        "source": max(set(sources), key=sources.count),
+        "lookalike_share": round(float(np.mean([o["lookalike"] is not None for o in members])), 3),
         "confidence": round(float(np.mean(confs[:5])), 3),
         "num_observations": len(members),
         "score": float(sum(confs)),
@@ -221,6 +237,8 @@ def resolve_overlaps(objects, allow_under_table=False):
             area = obj["dimensions"]["length"] * obj["dimensions"]["width"]
             k_area = k["dimensions"]["length"] * k["dimensions"]["width"]
             if k["class"] == obj["class"] and inter / min(area, k_area) > 0.3:
+                if "_members" not in k or "_members" not in obj:
+                    break  # a fixed object (e.g. from the bathtub rule) wins: drop the detection
                 merged = fit_box(k["_members"] + obj["_members"], k["class"])
                 if merged is not None:
                     kept.remove(k)
@@ -243,6 +261,10 @@ def main():
     ap.add_argument("--map", help="Optional map YAML; points in unexplored cells and on walls are dropped")
     ap.add_argument("--allow-under-table", action="store_true",
                     help="Allow chairs to overlap tables (chairs pushed under a table)")
+    ap.add_argument("--veto-share", type=float, default=None,
+                    help="Drop objects whose share of lookalike sightings is at least this (off by default)")
+    ap.add_argument("--extra-objects", nargs="*", default=[],
+                    help="objects.json-style files whose objects are added as fixed objects")
     args = ap.parse_args()
 
     frames_dir = Path(args.frames).expanduser()
@@ -277,14 +299,27 @@ def main():
         groups = group(cls_obs, params["radius"])
         groups = [g for g in groups if len({o["frame"] for o in g}) >= args.min_obs]
         fitted = [b for b in (fit_box(g, cls) for g in groups) if b is not None]
+        if args.veto_share is not None:
+            vetoed = [b for b in fitted if b["lookalike_share"] >= args.veto_share]
+            fitted = [b for b in fitted if b["lookalike_share"] < args.veto_share]
+            if vetoed:
+                print(f"[INFO] {cls}: dropped {len(vetoed)} object(s) as lookalikes")
         print(f"[INFO] {cls}: {len(cls_obs)} observations -> {len(fitted)} objects")
         objects += fitted
+
+    for path in args.extra_objects:
+        extra = json.loads(Path(path).expanduser().read_text())["objects"]
+        for o in extra:
+            o["score"] = 1e9  # fixed objects are placed first
+        print(f"[INFO] {len(extra)} fixed object(s) from {path}")
+        objects += extra
 
     objects = resolve_overlaps(objects, args.allow_under_table)
     for i, o in enumerate(sorted(objects, key=lambda o: (o["class"], -o["score"]))):
         o["id"] = i
         o["footprint_corners"] = [[round(x, 3), round(y, 3)] for x, y in corners(o)]
-        del o["_members"], o["score"]
+        o.pop("_members", None)
+        o.pop("score", None)
     objects.sort(key=lambda o: o["id"])
 
     out = Path(args.out).expanduser()

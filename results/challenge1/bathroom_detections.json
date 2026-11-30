@@ -11,19 +11,151 @@
     "width_px": 391,
     "height_px": 380
   },
-  "num_detections": 1,
+  "num_detections": 3,
   "detections": [
     {
       "id": 0,
-      "class": "WC",
-      "confidence": 0.921,
-      "num_observations": 87,
+      "class": "Bathtub",
+      "source": "lidar_shape_rule",
+      "lookalike_share": null,
+      "confidence": 1.0,
+      "num_observations": 89,
       "pose": {
         "frame": "map",
         "position": [
-          -1.185,
-          -1.29,
-          0.326
+          -1.021,
+          0.801,
+          0.238
+        ],
+        "yaw_rad": 0.7854,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.3827,
+          0.9239
+        ]
+      },
+      "dimensions_m": {
+        "length": 1.909,
+        "width": 1.106,
+        "height": 0.475
+      },
+      "footprint_corners_map": [
+        [
+          -0.737,
+          1.867
+        ],
+        [
+          -2.087,
+          0.517
+        ],
+        [
+          -1.305,
+          -0.265
+        ],
+        [
+          0.045,
+          1.085
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          76.2,
+          82.9
+        ],
+        [
+          -13.8,
+          172.9
+        ],
+        [
+          38.3,
+          225.0
+        ],
+        [
+          128.3,
+          135.0
+        ]
+      ],
+      "map_cell_at_centre": "unknown"
+    },
+    {
+      "id": 1,
+      "class": "Shelf",
+      "source": "yoloe-11l-seg-pf",
+      "lookalike_share": 0.0,
+      "confidence": 0.874,
+      "num_observations": 39,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -0.06,
+          1.41,
+          0.586
+        ],
+        "yaw_rad": 0.0,
+        "orientation_xyzw": [
+          0.0,
+          0.0,
+          0.0,
+          1.0
+        ]
+      },
+      "dimensions_m": {
+        "length": 0.27,
+        "width": 0.15,
+        "height": 1.172
+      },
+      "footprint_corners_map": [
+        [
+          0.075,
+          1.485
+        ],
+        [
+          -0.195,
+          1.485
+        ],
+        [
+          -0.195,
+          1.335
+        ],
+        [
+          0.075,
+          1.335
+        ]
+      ],
+      "footprint_corners_px": [
+        [
+          130.3,
+          108.3
+        ],
+        [
+          112.3,
+          108.3
+        ],
+        [
+          112.3,
+          118.3
+        ],
+        [
+          130.3,
+          118.3
+        ]
+      ],
+      "map_cell_at_centre": "free"
+    },
+    {
+      "id": 2,
+      "class": "WC",
+      "source": "yolo26m",
+      "lookalike_share": 0.0,
+      "confidence": 0.942,
+      "num_observations": 75,
+      "pose": {
+        "frame": "map",
+        "position": [
+          -1.17,
+          -1.26,
+          0.314
         ],
         "yaw_rad": -1.5708,
         "orientation_xyzw": [
@@ -34,17 +166,17 @@
         ]
       },
       "dimensions_m": {
-        "length": 0.69,
-        "width": 0.48,
-        "height": 0.652
+        "length": 0.63,
+        "width": 0.51,
+        "height": 0.628
       },
       "footprint_corners_map": [
         [
-          -0.945,
-          -1.635
+          -0.915,
+          -1.575
         ],
         [
-          -0.945,
+          -0.915,
           -0.945
         ],
         [
@@ -53,16 +185,16 @@
         ],
         [
           -1.425,
-          -1.635
+          -1.575
         ]
       ],
       "footprint_corners_px": [
         [
-          62.3,
-          316.3
+          64.3,
+          312.3
         ],
         [
-          62.3,
+          64.3,
           270.3
         ],
         [
@@ -71,7 +203,7 @@
         ],
         [
           30.3,
-          316.3
+          312.3
         ]
       ],
       "map_cell_at_centre": "free"
