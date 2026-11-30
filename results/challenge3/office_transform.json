@@ -1,0 +1,66 @@
+{
+  "environment": "office",
+  "convention": "T_A_B maps a point in map B's frame into map A's frame: p_A = T_A_B @ p_B",
+  "map_a": {
+    "yaml": "office_survey1.yaml",
+    "origin": [
+      -6.2055,
+      -10.8048,
+      0.0
+    ],
+    "resolution": 0.05
+  },
+  "map_b": {
+    "yaml": "office_survey2.yaml",
+    "origin": [
+      -8.6368,
+      -8.7475,
+      0.0
+    ],
+    "resolution": 0.05
+  },
+  "T_A_B": [
+    [
+      -0.201468,
+      -0.979495,
+      -1.836523
+    ],
+    [
+      0.979495,
+      -0.201468,
+      -3.231651
+    ],
+    [
+      0.0,
+      0.0,
+      1.0
+    ]
+  ],
+  "translation_m": [
+    -1.8365,
+    -3.2317
+  ],
+  "rotation_deg": 101.623,
+  "map_b_origin_in_map_a": {
+    "x": 8.4716,
+    "y": -9.929,
+    "yaw_deg": 101.623
+  },
+  "fit": {
+    "overlap_wall_points": 2379,
+    "inlier_ratio": 0.844,
+    "rms_inliers_m": 0.0379,
+    "global_score": 0.596,
+    "best_score_more_than_10deg_away": 0.341,
+    "ambiguity_ratio": 0.572
+  },
+  "validation": {
+    "true_translation_m": [
+      -1.8255,
+      -3.228
+    ],
+    "true_rotation_deg": 101.666,
+    "translation_error_m": 0.0116,
+    "rotation_error_deg": 0.043
+  }
+}

@@ -1,0 +1,13 @@
+{
+  "note": "Pose of this map's frame in the shared SLAM map frame. For validation only.",
+  "frame_pose_in_slam_map": {
+    "x": -1.8235679386680679,
+    "y": -3.2290820404779432,
+    "yaw_rad": 1.7749988397886771
+  },
+  "time_range_s": [
+    581.000313244,
+    990.599705617
+  ],
+  "scans": 3654
+}

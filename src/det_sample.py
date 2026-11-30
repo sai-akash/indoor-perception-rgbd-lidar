@@ -1,357 +1,171 @@
 #!/usr/bin/env python3
-"""
-Object detection for bathroom and office datasets using YOLOv8.
-Detects: Bathtub, Chair, Couch, Shelf, Table, WC (Toilet)
+"""Stage 1: 2D object detection on the extracted RGB frames.
+
+Two detectors work together:
+
+1. A closed-set COCO model (default YOLO26) detects Chair, Couch, Table and WC:
+       chair -> Chair, couch -> Couch, dining table -> Table, toilet -> WC
+
+2. An optional open-vocabulary model (default YOLOE prompt-free, with a
+   built-in vocabulary of ~4.6k names) is used for two things:
+   - Bathtub and Shelf, which COCO has no class for.
+   - A second opinion on the COCO boxes. COCO only offers "chair" or
+     "nothing" for objects such as camera tripods or drum stands, so their
+     splayed legs are often called chairs. When the open-vocabulary model
+     confidently names a COCO box as a known lookalike (e.g. "tripod",
+     "easel"), the box gets a "lookalike" field. Boxes are NOT dropped here.
+     On the office survey, YOLOE also called thin-legged white chairs
+     "easel" or "ladder", so dropping boxes removed more real chairs than
+     stands. localize_objects.py can drop whole objects by their share of
+     lookalike sightings with --veto-share, which is off by default.
+
+Writes in the output folder:
+  detections.json  {rgb file name: [detection, ...]}
+  ov_boxes.json    raw open-vocabulary boxes, to re-tune the rules without rerunning
 """
 
-import os
-import cv2
-import numpy as np
-from ultralytics import YOLO
-from pathlib import Path
 import argparse
+import json
+from pathlib import Path
 
-# Classes to filter - only draw boxes for these
-FILTER_CLASSES = ['Chair', 'Couch', 'Shelf', 'Table', 'WC', 'Bathtub']
+import cv2
+from ultralytics import YOLO
 
+COCO_MAP = {"chair": "Chair", "couch": "Couch", "dining table": "Table", "toilet": "WC"}
 
-def compute_iou(box1, box2):
-    """Compute Intersection over Union between two bounding boxes."""
-    x1_min, y1_min, x1_max, y1_max = box1
-    x2_min, y2_min, x2_max, y2_max = box2
-    
-    # Intersection area
-    inter_x_min = max(x1_min, x2_min)
-    inter_y_min = max(y1_min, y2_min)
-    inter_x_max = min(x1_max, x2_max)
-    inter_y_max = min(y1_max, y2_max)
-    
-    if inter_x_max < inter_x_min or inter_y_max < inter_y_min:
-        return 0.0
-    
-    inter_area = (inter_x_max - inter_x_min) * (inter_y_max - inter_y_min)
-    
-    # Union area
-    box1_area = (x1_max - x1_min) * (y1_max - y1_min)
-    box2_area = (x2_max - x2_min) * (y2_max - y2_min)
-    union_area = box1_area + box2_area - inter_area
-    
-    return inter_area / union_area if union_area > 0 else 0.0
+# Open-vocabulary names (YOLOE prompt-free vocabulary) that mean a target class.
+OV_TARGETS = {
+    "chair": "Chair", "armchair": "Chair", "office chair": "Chair", "computer chair": "Chair",
+    "swivel chair": "Chair", "folding chair": "Chair", "rocking chair": "Chair",
+    "couch": "Couch", "loveseat": "Couch",
+    "table": "Table", "kitchen table": "Table", "round table": "Table", "side table": "Table",
+    "glass table": "Table", "cocktail table": "Table", "dinning table": "Table",
+    "office desk": "Table", "computer desk": "Table", "writing desk": "Table",
+    "toilet bowl": "WC", "toilet seat": "WC",
+    "bath": "Bathtub", "tub": "Bathtub", "jacuzzi": "Bathtub",
+    "shelf": "Shelf", "bookshelf": "Shelf", "bookcase": "Shelf", "shelve": "Shelf",
+}
+OV_ONLY = {"Bathtub", "Shelf"}  # classes taken from the open-vocabulary model
 
+# Objects that COCO models mistake for chairs (splayed legs, stands, frames).
+# Only these names can veto a COCO box. An open-ended veto ("any other name")
+# was tried and removed real WCs, because the vocabulary also contains
+# synonyms and material words such as "potty", "throne" and "porcelain".
+LOOKALIKES = {"tripod", "easel", "flipchart", "coatrack", "hanger", "cymbal", "drum", "microphone",
+              "lamp", "stationary bicycle", "treadmill", "bicycle", "camera", "video camera",
+              "vacuum", "fan", "mechanical fan", "ladder", "speaker", "sculpture", "bronze sculpture",
+              "statue", "mannequin", "guitar", "piano"}
 
-def non_max_suppression(detections, iou_threshold=0.2):
-    """Apply Non-Maximum Suppression to remove overlapping boxes.
-    Uses very strict threshold to ensure NO overlapping boxes."""
-    if len(detections) == 0:
-        return []
-    
-    # Group by class
-    by_class = {}
-    for det in detections:
-        cls = det['class_name']
-        if cls not in by_class:
-            by_class[cls] = []
-        by_class[cls].append(det)
-    
-    # Apply NMS per class
-    keep_all = []
-    for cls, dets in by_class.items():
-        # Sort by confidence (highest first)
-        dets = sorted(dets, key=lambda x: x['confidence'], reverse=True)
-        
-        keep = []
-        while len(dets) > 0:
-            # Keep the highest confidence detection
-            best = dets.pop(0)
-            keep.append(best)
-            
-            # Remove ALL overlapping detections (even slight overlap)
-            remaining = []
-            for det in dets:
-                iou = compute_iou(best['bbox'], det['bbox'])
-                # STRICT: Remove any box with even small overlap
-                if iou < iou_threshold:
-                    remaining.append(det)
-            
-            dets = remaining
-        
-        keep_all.extend(keep)
-    
-    return keep_all
+COLORS = {"Chair": (0, 200, 0), "Couch": (255, 0, 0), "Table": (0, 200, 255), "WC": (255, 0, 255),
+          "Bathtub": (255, 200, 0), "Shelf": (0, 100, 255)}
 
 
-def process_dataset(input_dir, output_dir, model, confidence=0.3, dataset_name=""):
-    """Process all RGB images in a dataset directory."""
-    
-    input_path = Path(input_dir).expanduser()
-    output_path = Path(output_dir).expanduser()
-    output_path.mkdir(parents=True, exist_ok=True)
-    
-    # Find all RGB images
-    rgb_images = sorted(input_path.glob("rgb_*.png"))
-    
-    if not rgb_images:
-        print(f"[WARNING] No RGB images found in {input_dir}")
-        return {}
-    
-    print(f"\n[INFO] Processing {len(rgb_images)} images from {input_dir}")
-    
-    detection_count = 0
-    class_counts = {}
-    is_bathroom = 'bathroom' in dataset_name.lower()
-    
-    for idx, img_path in enumerate(rgb_images):
-        print(f"  [{idx+1}/{len(rgb_images)}] Processing {img_path.name}...", end=" ")
-        
-        try:
-            # Run YOLO detection
-            results = model(str(img_path), conf=confidence, verbose=False)
-            result = results[0]
-            
-            # Get detections
-            boxes = result.boxes
-            raw_detections = []
-            
-            if boxes is not None and len(boxes) > 0:
-                for box in boxes:
-                    cls_id = int(box.cls[0])
-                    conf = float(box.conf[0])
-                    xyxy = box.xyxy[0].cpu().numpy()
-                    
-                    # Get class name
-                    class_name = model.names[cls_id]
-                    
-                    # Map to our target classes
-                    mapped_name = None
-                    
-                    # Explicit mapping - ONLY these classes
-                    if class_name == 'chair':
-                        mapped_name = 'Chair'
-                    elif class_name in ['couch', 'sofa']:
-                        mapped_name = 'Couch'
-                    elif class_name == 'dining table':
-                        mapped_name = 'Table'
-                    elif class_name == 'toilet':
-                        mapped_name = 'WC'
-                    elif class_name == 'book' and not is_bathroom:
-                        # Books might indicate shelves, but only in office
-                        mapped_name = 'Shelf'
-                    
-                    # For bathroom: aggressive bathtub detection
-                    if is_bathroom and class_name in ['bed', 'couch', 'sink']:
-                        # Check bounding box characteristics
-                        x1, y1, x2, y2 = xyxy
-                        width = x2 - x1
-                        height = y2 - y1
-                        aspect_ratio = width / height if height > 0 else 0
-                        area = width * height
-                        
-                        # Bathtubs are typically:
-                        # - Large (area > 30000 pixels)
-                        # - Wide and low (aspect_ratio > 1.2)
-                        # - Located low in image (y2 > image_height * 0.3)
-                        if area > 30000 and aspect_ratio > 1.2:
-                            mapped_name = 'Bathtub'
-                    
-                    # Only keep if mapped to our target classes
-                    if mapped_name is not None and mapped_name in FILTER_CLASSES:
-                        raw_detections.append({
-                            'class_name': mapped_name,
-                            'confidence': conf,
-                            'bbox': xyxy.tolist()
-                        })
-            
-            # Apply Non-Maximum Suppression with VERY strict threshold
-            filtered_detections = non_max_suppression(raw_detections, iou_threshold=0.2)
-            
-            detection_count += len(filtered_detections)
-            
-            if len(filtered_detections) > 0:
-                print(f"✓ Found {len(filtered_detections)} objects")
-            else:
-                print("✓ No target objects detected")
-            
-            # Read image for drawing
-            img = cv2.imread(str(img_path))
-            
-            # Draw boxes
-            for det in filtered_detections:
-                bbox = [int(x) for x in det['bbox']]
-                x1, y1, x2, y2 = bbox
-                
-                # Different colors for different classes
-                color_map = {
-                    'Chair': (0, 255, 0),      # Green
-                    'Couch': (255, 0, 0),       # Blue
-                    'Table': (0, 255, 255),     # Yellow
-                    'WC': (255, 0, 255),        # Magenta
-                    'Bathtub': (0, 165, 255),   # Orange
-                    'Shelf': (255, 255, 0)      # Cyan
-                }
-                color = color_map.get(det['class_name'], (0, 255, 0))
-                
-                # Draw rectangle
-                cv2.rectangle(img, (x1, y1), (x2, y2), color, 3)
-                
-                # Draw label background
-                label = f"{det['class_name']}: {det['confidence']:.2f}"
-                (label_w, label_h), baseline = cv2.getTextSize(
-                    label, cv2.FONT_HERSHEY_SIMPLEX, 0.7, 2
-                )
-                cv2.rectangle(img, (x1, y1 - label_h - 10), 
-                            (x1 + label_w + 10, y1), color, -1)
-                
-                # Draw label text
-                cv2.putText(img, label, (x1 + 5, y1 - 5),
-                          cv2.FONT_HERSHEY_SIMPLEX, 0.7, (255, 255, 255), 2)
-                
-                # Count detections
-                class_counts[det['class_name']] = class_counts.get(det['class_name'], 0) + 1
-            
-            # Save result
-            output_file = output_path / f"detected_{img_path.name}"
-            cv2.imwrite(str(output_file), img)
-            
-            # Save detection metadata
-            meta_file = output_path / f"detections_{img_path.stem}.txt"
-            with open(meta_file, 'w') as f:
-                for det in filtered_detections:
-                    bbox = det['bbox']
-                    f.write(f"{det['class_name']},{det['confidence']:.3f},"
-                           f"{bbox[0]:.1f},{bbox[1]:.1f},{bbox[2]:.1f},{bbox[3]:.1f}\n")
-        
-        except Exception as e:
-            print(f"✗ Error: {e}")
-            import traceback
-            traceback.print_exc()
-            continue
-    
-    print(f"\n[SUMMARY] Total detections: {detection_count}")
-    print(f"[SUMMARY] Detections by class:")
-    for cls_name in FILTER_CLASSES:
-        count = class_counts.get(cls_name, 0)
-        if count > 0:
-            print(f"  - {cls_name}: {count}")
-    print(f"[SUMMARY] Output saved to: {output_dir}")
-    
-    return class_counts
+def iou(a, b):
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+
+def class_agnostic_nms(dets, thr):
+    """Keep the most confident box where boxes of any class overlap above `thr`."""
+    keep = []
+    for d in sorted(dets, key=lambda d: d["confidence"], reverse=True):
+        if all(iou(d["bbox"], k["bbox"]) < thr for k in keep):
+            keep.append(d)
+    return keep
+
+
+def boxes_of(pred, names):
+    return [(names[int(b.cls)], float(b.conf), [float(v) for v in b.xyxy[0].tolist()]) for b in pred.boxes]
+
+
+def lookalike_of(det, ov_boxes, args):
+    """Return (label, confidence) of a known lookalike contradicting a COCO box, or None."""
+    overlapping = [(n, c) for n, c, bb in ov_boxes if iou(det["bbox"], bb) >= args.veto_iou]
+    agree = [c for n, c in overlapping if OV_TARGETS.get(n) == det["class"]]
+    if agree and max(agree) >= args.agree_conf:
+        return None
+    other = [(n, c) for n, c in overlapping if n in LOOKALIKES and c >= args.veto_conf]
+    return max(other, key=lambda t: t[1]) if other else None
 
 
 def main():
-    parser = argparse.ArgumentParser(
-        description="Object detection for bathroom and office datasets using YOLOv8"
-    )
-    parser.add_argument(
-        "--bathroom",
-        default="~/aici_challenge/outputs/bathroom",
-        help="Path to bathroom dataset"
-    )
-    parser.add_argument(
-        "--office",
-        default="~/aici_challenge/outputs/office",
-        help="Path to office dataset"
-    )
-    parser.add_argument(
-        "--out-bathroom",
-        default="~/aici_challenge/outputs/bathroom_detected",
-        help="Output path for bathroom detections"
-    )
-    parser.add_argument(
-        "--out-office",
-        default="~/aici_challenge/outputs/office_detected",
-        help="Output path for office detections"
-    )
-    parser.add_argument(
-        "--confidence",
-        type=float,
-        default=0.25,
-        help="Confidence threshold (0-1). Recommended: 0.25-0.5"
-    )
-    parser.add_argument(
-        "--model",
-        default="yolov8m.pt",
-        choices=["yolov8n.pt", "yolov8s.pt", "yolov8m.pt", "yolov8l.pt", "yolov8x.pt"],
-        help="YOLOv8 model size"
-    )
-    parser.add_argument(
-        "--device",
-        default="cpu",
-        help="Device to run on (cpu, cuda, mps)"
-    )
-    
-    args = parser.parse_args()
-    
-    print("="*60)
-    print("Object Detection with YOLOv8")
-    print("="*60)
-    print(f"Model: {args.model}")
-    print(f"Device: {args.device}")
-    print(f"Confidence threshold: {args.confidence}")
-    print(f"NMS IoU threshold: 0.2 (strict - NO overlaps)")
-    print(f"Target objects: {', '.join(FILTER_CLASSES)}")
-    print("NOTE: Company requirement - NO overlapping bounding boxes")
-    print("="*60)
-    
-    # Load YOLO model
-    print("\n[INFO] Loading YOLOv8 model...")
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--input", required=True, help="Folder produced by read_rosbag.py")
+    ap.add_argument("--out", required=True, help="Output folder")
+    ap.add_argument("--model", default="yolo26m.pt", help="Closed-set COCO weights")
+    ap.add_argument("--open-vocab", default="yoloe-11l-seg-pf.pt",
+                    help="Prompt-free open-vocabulary weights, or 'none' to disable")
+    ap.add_argument("--confidence", type=float, default=0.4, help="COCO detection threshold")
+    ap.add_argument("--ov-confidence", type=float, default=0.2, help="Bathtub/Shelf threshold")
+    ap.add_argument("--veto-conf", type=float, default=0.5, help="Min confidence of a lookalike label")
+    ap.add_argument("--veto-iou", type=float, default=0.5)
+    ap.add_argument("--agree-conf", type=float, default=0.15,
+                    help="An agreeing open-vocabulary label above this prevents a veto")
+    ap.add_argument("--nms-iou", type=float, default=0.5, help="Cross-class NMS threshold per image")
+    ap.add_argument("--device", default="cpu")
+    ap.add_argument("--batch", type=int, default=8)
+    ap.add_argument("--save-images", action="store_true", help="Also write annotated frames")
+    args = ap.parse_args()
+
+    inp, out = Path(args.input).expanduser(), Path(args.out).expanduser()
+    out.mkdir(parents=True, exist_ok=True)
+    frames = json.loads((inp / "frames.json").read_text())["frames"]
+    paths = [inp / f["rgb"] for f in frames]
+    use_ov = args.open_vocab.lower() != "none"
+    print(f"[INFO] {len(paths)} frames, model {args.model}, open-vocab {args.open_vocab if use_ov else 'off'}")
+
     model = YOLO(args.model)
-    model.to(args.device)
-    print(f"[INFO] Model loaded successfully ({len(model.names)} classes)")
-    
-    total_bathroom = {}
-    total_office = {}
-    
-    # Process bathroom dataset
-    if os.path.exists(os.path.expanduser(args.bathroom)):
-        print("\n" + "="*60)
-        print("BATHROOM DATASET")
-        print("="*60)
-        total_bathroom = process_dataset(
-            args.bathroom,
-            args.out_bathroom,
-            model,
-            args.confidence,
-            dataset_name="bathroom"
-        )
-    else:
-        print(f"\n[WARNING] Bathroom dataset not found: {args.bathroom}")
-    
-    # Process office dataset
-    if os.path.exists(os.path.expanduser(args.office)):
-        print("\n" + "="*60)
-        print("OFFICE DATASET")
-        print("="*60)
-        total_office = process_dataset(
-            args.office,
-            args.out_office,
-            model,
-            args.confidence,
-            dataset_name="office"
-        )
-    else:
-        print(f"\n[WARNING] Office dataset not found: {args.office}")
-    
-    # Combined summary
-    print("\n" + "="*60)
-    print("OVERALL SUMMARY")
-    print("="*60)
-    
-    all_classes = [c for c in FILTER_CLASSES if c in set(list(total_bathroom.keys()) + list(total_office.keys()))]
-    
-    if all_classes:
-        print(f"\n{'Class':<20} {'Bathroom':<12} {'Office':<12} {'Total':<12}")
-        print("-" * 60)
-        for cls_name in all_classes:
-            bath_count = total_bathroom.get(cls_name, 0)
-            office_count = total_office.get(cls_name, 0)
-            total = bath_count + office_count
-            print(f"{cls_name:<20} {bath_count:<12} {office_count:<12} {total:<12}")
-    else:
-        print("\nNo detections found in either dataset.")
-    
-    print("\n" + "="*60)
-    print("Processing complete!")
-    print("="*60)
+    ov = YOLO(args.open_vocab) if use_ov else None
+    results, counts, veto_counts, raw_ov = {}, {}, {}, {}
+    for start in range(0, len(paths), args.batch):
+        chunk = [str(p) for p in paths[start:start + args.batch]]
+        preds = model.predict(chunk, conf=args.confidence, device=args.device, verbose=False)
+        ov_preds = (ov.predict(chunk, conf=min(args.ov_confidence, args.agree_conf), device=args.device, verbose=False)
+                    if ov else [None] * len(chunk))
+        for path, pred, ov_pred in zip(map(Path, chunk), preds, ov_preds):
+            dets = []
+            for name, conf, bb in boxes_of(pred, model.names):
+                if name in COCO_MAP:
+                    dets.append({"class": COCO_MAP[name], "confidence": round(conf, 4),
+                                 "bbox": [round(v, 1) for v in bb], "source": Path(args.model).stem})
+            if ov_pred is not None:
+                ov_boxes = boxes_of(ov_pred, ov.names)
+                raw_ov[path.name] = [[n, round(c, 3), [round(v, 1) for v in bb]] for n, c, bb in ov_boxes]
+                for d in dets:
+                    hit = lookalike_of(d, ov_boxes, args)
+                    if hit:
+                        d["lookalike"] = [hit[0], round(hit[1], 3)]
+                        veto_counts[hit[0]] = veto_counts.get(hit[0], 0) + 1
+                for name, conf, bb in ov_boxes:
+                    cls = OV_TARGETS.get(name)
+                    if cls in OV_ONLY and conf >= args.ov_confidence:
+                        dets.append({"class": cls, "confidence": round(conf, 4), "bbox": [round(v, 1) for v in bb],
+                                     "source": Path(args.open_vocab).stem, "label": name})
+            dets = class_agnostic_nms(dets, args.nms_iou)
+            results[path.name] = dets
+            for d in dets:
+                counts[d["class"]] = counts.get(d["class"], 0) + 1
+            if args.save_images and dets:
+                img = cv2.imread(str(path))
+                for d in dets:
+                    x1, y1, x2, y2 = map(int, d["bbox"])
+                    cv2.rectangle(img, (x1, y1), (x2, y2), COLORS[d["class"]], 3)
+                    cv2.putText(img, f"{d['class']} {d['confidence']:.2f}", (x1 + 4, max(20, y1 - 6)),
+                                cv2.FONT_HERSHEY_SIMPLEX, 0.7, COLORS[d["class"]], 2)
+                    if d.get("lookalike"):
+                        cv2.putText(img, f"lookalike: {d['lookalike'][0]}", (x1 + 4, y2 - 6),
+                                    cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 255), 2)
+                cv2.imwrite(str(out / f"detected_{path.stem}.jpg"), img)
+        print(f"  {min(start + args.batch, len(paths))}/{len(paths)} frames", flush=True)
+
+    (out / "detections.json").write_text(json.dumps(results))
+    if raw_ov:
+        (out / "ov_boxes.json").write_text(json.dumps(raw_ov))
+    print(f"[DONE] 2D detections per class: {counts}")
+    print(f"[DONE] boxes flagged as lookalikes: {dict(sorted(veto_counts.items(), key=lambda t: -t[1]))}")
 
 
 if __name__ == "__main__":

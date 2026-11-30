@@ -1,262 +1,118 @@
 #!/usr/bin/env python3
-"""
-Reads AICI challenge ROS2 bag (ZED + Livox)
-and saves RGB, depth, LiDAR, and camera intrinsics.
-Compatible with ROS2 Humble and multiple environments.
+"""Stage 0: extract synchronized RGB + depth + camera pose from a ROS 2 bag.
+
+For every RGB frame that has a depth image with the same timestamp, this saves:
+  rgb_XXXXX.jpg        the rectified colour image (original JPEG bytes)
+  depth_XXXXX.npz      depth in metres (float16, NaN = invalid)
+and records in frames.json the camera pose in the *map* frame at that time.
+
+The pose chain is map -> odom -> base_footprint -> ... -> zed_left_camera_optical_frame,
+interpolated at the image timestamp. Including map -> odom matters: it carries
+the SLAM drift correction (up to ~18 degrees of yaw in the office survey).
 """
 
-import os
-import cv2
-import numpy as np
-import rosbag2_py
 import argparse
-import sensor_msgs_py.point_cloud2 as pc2
-from cv_bridge import CvBridge
-from rclpy.serialization import deserialize_message
-import zlib
-import struct
+import json
+from collections import OrderedDict
+from pathlib import Path
 
-# Fix numpy float deprecation
-if not hasattr(np, 'float'):
-    np.float = float
+import numpy as np
+from sensor_msgs.msg import CameraInfo, CompressedImage
 
-# ROS message types
-from sensor_msgs.msg import CompressedImage, CameraInfo, PointCloud2
-from tf2_msgs.msg import TFMessage
-from tf_transformations import quaternion_matrix
+from common import (CAMERA_FRAME, CAMINFO_TOPIC, DEPTH_TOPIC, MAP_FRAME, RGB_TOPIC,
+                    decode_compressed_depth, load_tf_buffer, read_bag, stamp_ns)
 
-# ---------------------------------------------------------------------
-# Parse arguments
-# ---------------------------------------------------------------------
-parser = argparse.ArgumentParser()
-parser.add_argument("--bag", required=True, help="Path to the bag folder (contains metadata.yaml)")
-parser.add_argument("--out", required=True, help="Output folder where frames will be saved")
-args = parser.parse_args()
+SYNC_TOLERANCE_NS = 20_000_000  # RGB and depth must be within 20 ms
 
-bag_uri = os.path.expanduser(args.bag)
-out_dir = os.path.expanduser(args.out)
-os.makedirs(out_dir, exist_ok=True)
 
-print(f" Reading bag: {bag_uri}")
-print(f" Outputs will be saved to: {out_dir}")
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--bag", required=True, help="Bag folder (contains metadata.yaml)")
+    ap.add_argument("--out", required=True, help="Output folder for extracted frames")
+    ap.add_argument("--stride", type=int, default=2, help="Keep every Nth synchronized frame")
+    args = ap.parse_args()
 
-# ---------------------------------------------------------------------
-# Globals
-# ---------------------------------------------------------------------
-bridge = CvBridge()
-latest_depth = None
-latest_depth_stamp = None
-latest_tf = None
-latest_tf_stamp = None
-latest_cam_info = None
+    bag = Path(args.bag).expanduser()
+    out = Path(args.out).expanduser()
+    out.mkdir(parents=True, exist_ok=True)
 
-# Configuration
-TARGET_PARENT_FRAME = "odom"
-TARGET_CHILD_FRAME = "zed_left_camera_optical_frame"
-TIME_THRESHOLD = 1e8  # 100ms in nanoseconds
+    print(f"[INFO] Loading TF from {bag}")
+    tf = load_tf_buffer(bag)
 
-# ---------------------------------------------------------------------
-# Prepare rosbag2 reader
-# ---------------------------------------------------------------------
-storage_options = rosbag2_py.StorageOptions(uri=bag_uri, storage_id="sqlite3")
-converter_options = rosbag2_py.ConverterOptions("", "")
-reader = rosbag2_py.SequentialReader()
-reader.open(storage_options, converter_options)
+    pending_depth = OrderedDict()  # stamp -> CompressedImage (undecoded)
+    pending_rgb = OrderedDict()
+    frames, cam_info = [], None
+    n_synced = n_no_tf = 0
 
-# ---------------------------------------------------------------------
-# List topics
-# ---------------------------------------------------------------------
-info = rosbag2_py.Info()
-metadata = info.read_metadata(bag_uri, "sqlite3")
-print("\n Topics found:")
-for t in metadata.topics_with_message_count:
-    print(f"  {t.topic_metadata.name} ({t.topic_metadata.type}) × {t.message_count}")
+    def try_save(rgb_stamp, rgb_msg, depth_msg):
+        nonlocal n_synced, n_no_tf
+        n_synced += 1
+        if (n_synced - 1) % args.stride:
+            return
+        T = tf.lookup(MAP_FRAME, CAMERA_FRAME, rgb_stamp)
+        if T is None:
+            n_no_tf += 1
+            return
+        depth = decode_compressed_depth(depth_msg)
+        if depth is None:
+            return
+        idx = len(frames)
+        ext = "png" if "png" in rgb_msg.format.lower() else "jpg"
+        rgb_name, depth_name = f"rgb_{idx:05d}.{ext}", f"depth_{idx:05d}.npz"
+        (out / rgb_name).write_bytes(bytes(rgb_msg.data))
+        np.savez_compressed(out / depth_name, depth=depth.astype(np.float16))
+        frames.append({"index": idx, "stamp_ns": int(rgb_stamp), "rgb": rgb_name,
+                       "depth": depth_name, "T_map_cam": T.tolist()})
+        if idx % 100 == 0:
+            print(f"  saved frame {idx} (t={rgb_stamp / 1e9:.2f})")
 
-topic_types = reader.get_all_topics_and_types()
-type_map = {t.name: t.type for t in topic_types}
+    def match(stamp, own, other):
+        """Find a message in `other` within tolerance of `stamp`."""
+        best = min(other, key=lambda s: abs(s - stamp), default=None)
+        if best is not None and abs(best - stamp) <= SYNC_TOLERANCE_NS:
+            return best
+        return None
 
-# ---------------------------------------------------------------------
-# Counters and limits
-# ---------------------------------------------------------------------
-rgb_count, depth_count, lidar_count = 0, 0, 0
-frame_limit = 2000        # Limit frames to extract
-max_messages = 200000    # Safety stop
-msg_count = 0
-tf_tree = {}
-
-# ---------------------------------------------------------------------
-# Read messages
-# ---------------------------------------------------------------------
-while reader.has_next():
-    topic, data, t = reader.read_next()
-    msg_count += 1
-    if msg_count >= max_messages:
-        print(f"\n[INFO] Reached {max_messages} messages, stopping early.")
-        break
-
-    msg_type = type_map[topic]
-    if "." in msg_type:
-        # e.g., "sensor_msgs.msg.CompressedImage"
-        module_name, class_name = msg_type.rsplit(".", 1)
-    else:
-        # e.g., "sensor_msgs/msg/CompressedImage"
-        module_name = msg_type.replace("/", ".").rsplit(".", 1)[0]
-        class_name = msg_type.split("/")[-1]
-    exec(f"from {module_name} import {class_name}")
-    msg_class = eval(class_name)
-    msg = deserialize_message(data, msg_class)
-
-    # ---------------------------------------------------------------
-    # RGB Image (This is the "Trigger")
-    # ---------------------------------------------------------------
-    if topic == "/zed/zed_node/rgb/image_rect_color/compressed":
-
-        # --- 1. Check if we have all data ---
-        if latest_depth is None:
-            print(f"[RGB] Frame {rgb_count}: Skipping, missing depth.")
+    topics = {RGB_TOPIC: CompressedImage, DEPTH_TOPIC: CompressedImage, CAMINFO_TOPIC: CameraInfo}
+    for topic, msg, _ in read_bag(bag, topics):
+        if topic == CAMINFO_TOPIC:
+            cam_info = cam_info or msg
             continue
-        if latest_tf is None:
-            print(f"[RGB] Frame {rgb_count}: Skipping, missing TF.")
-            continue
+        s = stamp_ns(msg.header)
+        if topic == RGB_TOPIC:
+            d = match(s, pending_rgb, pending_depth)
+            if d is not None:
+                try_save(s, msg, pending_depth.pop(d))
+            else:
+                pending_rgb[s] = msg
+        else:
+            r = match(s, pending_depth, pending_rgb)
+            if r is not None:
+                try_save(r, pending_rgb.pop(r), msg)
+            else:
+                pending_depth[s] = msg
+        # Drop stale unmatched messages (older than 1 s)
+        for buf in (pending_rgb, pending_depth):
+            while buf and next(iter(buf)) < s - 1_000_000_000:
+                buf.popitem(last=False)
 
-        # --- 2. Check if data is synchronized ---
-        time_rgb = t
-        delta_depth = abs(time_rgb - latest_depth_stamp)
-        delta_tf = abs(time_rgb - latest_tf_stamp)
+    if cam_info is None:
+        raise RuntimeError("No camera_info found in bag")
 
-        if delta_depth > TIME_THRESHOLD or delta_tf > TIME_THRESHOLD:
-            print(f"[RGB] Frame {rgb_count}: Skipping, data is out of sync.")
-            print(f"  Deltas: Depth={delta_depth/1e9:.3f}s, TF={delta_tf/1e9:.3f}s")
-            continue
-
-        # --- 3. SYNC OK: Save all data for this frame ---
-        print(f"[RGB] Frame {rgb_count}: Saving sync'd data.")
-
-        # Save RGB
-        np_arr = np.frombuffer(msg.data, np.uint8)
-        image_rgb = cv2.imdecode(np_arr, cv2.IMREAD_COLOR)
-        cv2.imwrite(os.path.join(out_dir, f"rgb_{rgb_count:05d}.png"), image_rgb)
-
-        # Save the *synced* RAW Depth
-        np.save(os.path.join(out_dir, f"depth_raw_{rgb_count:05d}.npy"), latest_depth)
-
-        # Save the *synced* TF
-        np.save(os.path.join(out_dir, f"tf_odom_to_cam_{rgb_count:05d}.npy"), latest_tf)
-
-        rgb_count += 1
-        if rgb_count >= frame_limit:
-            print(f"Reached frame limit of {frame_limit}. Stopping.")
-            break
-
-        # ---------------------------------------------------------------
-    # Depth image (correct decode for "32FC1; compressedDepth" PNG)
-    # ---------------------------------------------------------------
-    elif topic == "/zed/zed_node/depth/depth_registered/compressedDepth":
-        if latest_cam_info is None:
-            print("[Depth] Skipping frame, camera info not yet received.")
-            continue
-
-        height = latest_cam_info.height
-        width = latest_cam_info.width
-
-        try:
-            data_bytes = bytes(msg.data)
-
-            # Find PNG header (0x89 0x50 0x4E 0x47)
-            start_idx = data_bytes.find(b"\x89PNG")
-            if start_idx == -1:
-                print("[Depth] No PNG header found, skipping.")
-                continue
-
-            # Extract the PNG part and decode it using OpenCV
-            png_bytes = np.frombuffer(data_bytes[start_idx:], np.uint8)
-            depth_image = cv2.imdecode(png_bytes, cv2.IMREAD_UNCHANGED)
-
-            if depth_image is None or depth_image.size == 0:
-                print("[Depth] cv2 PNG decode failed.")
-                continue
-
-            print(f"[Depth] Decoded PNG depth: shape={depth_image.shape}, dtype={depth_image.dtype}")
-
-            # Store depth buffer
-            latest_depth = depth_image.astype(np.float32)
-            latest_depth_stamp = t
-            depth_count += 1
-
-            # Print statistics for sanity
-            print(f"[Depth] Stats: min={np.nanmin(latest_depth):.3f}, max={np.nanmax(latest_depth):.3f}")
-
-            # Save visualization (scaled)
-            depth_vis = cv2.convertScaleAbs(latest_depth, alpha=20)
-            cv2.imwrite(os.path.join(out_dir, f"depth_vis_{depth_count:05d}.png"), depth_vis)
-
-        except Exception as e:
-            print(f"[Depth] Decode failed: {e}")
-            continue
+    meta = {
+        "bag": str(bag),
+        "camera_frame": CAMERA_FRAME,
+        "map_frame": MAP_FRAME,
+        "width": cam_info.width,
+        "height": cam_info.height,
+        "K": np.asarray(cam_info.k).reshape(3, 3).tolist(),
+        "stride": args.stride,
+        "frames": frames,
+    }
+    (out / "frames.json").write_text(json.dumps(meta))
+    print(f"[DONE] {n_synced} synchronized RGB-D pairs, saved {len(frames)} "
+          f"(stride {args.stride}), {n_no_tf} skipped for missing TF -> {out}")
 
 
-    # ---------------------------------------------------------------
-    # Camera intrinsics
-    # ---------------------------------------------------------------
-    elif topic == "/zed/zed_node/rgb/camera_info":
-        latest_cam_info = msg
-        K = np.array(msg.k).reshape(3, 3)
-        D = np.array(msg.d)
-        np.savez(os.path.join(out_dir, "camera_intrinsics.npz"), K=K, D=D)
-        print("[INFO] Saved camera intrinsics")
-
-    # ---------------------------------------------------------------
-    # LiDAR point cloud
-    # ---------------------------------------------------------------
-    elif topic.startswith("/livox/lidar"):
-        points = np.array(
-            list(pc2.read_points(msg, field_names=("x", "y", "z"), skip_nans=True))
-        )
-        np.savez_compressed(os.path.join(out_dir, f"lidar_{lidar_count:05d}.npz"), points=points)
-        lidar_count += 1
-        print(f"[LiDAR] Saved cloud {lidar_count}")
-
-    # ---------------------------------------------------------------
-    # TF transforms
-    # ---------------------------------------------------------------
-    elif topic in ["/tf", "/tf_static"]:
-        for transform in msg.transforms:
-            parent = transform.header.frame_id
-            child  = transform.child_frame_id
-            translation = transform.transform.translation
-            rotation    = transform.transform.rotation
-
-            T = quaternion_matrix([rotation.x, rotation.y, rotation.z, rotation.w])
-            T[0:3, 3] = [translation.x, translation.y, translation.z]
-
-            # store each transform in a dictionary
-            if "tf_tree" not in globals():
-                tf_tree = {}
-            tf_tree[(parent, child)] = T
-
-        # try composing if we have all needed links
-        required_chain = [
-            ("odom", "base_footprint"),
-            ("base_footprint", "base_link"),
-            ("base_link", "zed_camera_link"),
-            ("zed_camera_link", "zed_camera_center"),
-            ("zed_camera_center", "zed_left_camera_frame"),
-            ("zed_left_camera_frame", "zed_left_camera_optical_frame")
-        ]
-
-        if all(link in tf_tree for link in required_chain):
-            latest_tf = np.eye(4)
-            for link in required_chain:
-                latest_tf = latest_tf @ tf_tree[link]
-            latest_tf_stamp = t
-
-
-# ---------------------------------------------------------------------
-# Summary
-# ---------------------------------------------------------------------
-print("\n Extraction complete:")
-print(f"  RGB frames:   {rgb_count}")
-print(f"  Depth frames: {depth_count}")
-print(f"  LiDAR clouds: {lidar_count}")
-print(f"  Saved to:     {out_dir}")
-
+if __name__ == "__main__":
+    main()
